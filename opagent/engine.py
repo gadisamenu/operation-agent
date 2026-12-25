@@ -270,7 +270,9 @@ class Engine:
         ev = ((product or {}).get("evidence") or [])[:3]
         if not ev:
             return None
-        body = (f"{product['name']}: {product.get('pitch', '')}\n\nWhat we can show:\n" + "\n".join(f"- {e['claim']}" for e in ev)
+        pitch = product.get("pitch") or ""
+        head = pitch if pitch.startswith(product["name"]) else f"{product['name']}: {pitch}"
+        body = (f"{head}\n\nWhat we can show:\n" + "\n".join(f"- {e['claim']}" for e in ev)
                 + "\n\nMessage us to book a 20-minute call.")
         return self.enqueue({"task_id": f"media:{chan}", "trigger": "bootstrap"}, "media_post", f"media:{chan}",
                             {"channel": chan, "subject": product["name"], "body": body, "product": product["id"],

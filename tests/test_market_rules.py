@@ -172,6 +172,7 @@ def test_one_media_post_with_evidence_and_no_price():
     assert len(posts) == 1, "one post, however often the session wakes"
     p = posts[0]
     assert p["boost_cents"] == 0 and "$" not in p["payload"]["body"]
+    assert p["payload"]["body"].count("Checked Release Service") == 1
     claims = {e["id"]: e["claim"] for e in t.s.engine.registry.get("product", "product-a")["evidence"]}
     assert len(p["evidence_refs"]) == 3 and all(claims[e] in p["payload"]["body"] for e in p["evidence_refs"])
 
