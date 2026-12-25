@@ -36,7 +36,8 @@ class PilotAgent(Agent):
         oid = order_id_for(pid, product["id"])
         order = {"order_id": oid, "kind": product.get("delivery", {}).get("order_kind", "change"),
                  "client_name": prospect.get("company") or pid, "product_id": product["id"],
-                 "request_text": (f"Pilot for {prospect.get('company')}: {need}. Asked: {d.get('text', '')}")[:1500]}
+                 "request_text": (f"Pilot of {product['name']} for {prospect.get('company') or pid}"
+                                  + (f": {need}" if need else "") + f". The client wrote: {d.get('text', '')}")[:1500]}
         m = re.search(r"week[- ]?(\d+)", d.get("text", "") or "", re.I)
         p0 = pilot_price(product)
         order.update({"prospect": pid, "lead_id": self.e.lead_of(pid), "start_week": f"week-{m.group(1)}" if m else "week-2",
@@ -79,7 +80,7 @@ class PilotAgent(Agent):
         return {"go": None, "start_week": f"week-{m.group(1)}" if m else None, "reason": ""}
 
     def status(self, task, pid, d):
-        state = d.get("state") or d.get("status")
+        state = d.get("state") or d.get("status") or d.get("stage")
         oid = d.get("order_id")
         row = self.s.one("SELECT prospect FROM outbox WHERE kind='pilot_order' AND external_ref=?", oid) if oid else None
         pid = pid or (row or {}).get("prospect")

@@ -19,8 +19,9 @@ from . import trace
 from .mcp_client import McpClient, McpError
 from .services import Services, TransientError
 
+# pilot_ordered is set by the CRM itself when crm_submit_delivery_order takes the order
 STAGES = {"contacted": "contacted", "qualified": "qualified", "quoted": "proposal_sent",
-          "call_booked": "call_booked", "pilot_ordered": "pilot_ordered", "handed_to_owner": "handed_to_owner",
+          "call_booked": "call_booked", "handed_to_owner": "handed_to_owner",
           "declined": "declined", "not_a_fit": "declined", "opted_out": "opted_out", "closed_lost": "closed_lost"}
 WRITES = {"world_channel_send", "teamchat_request_approval", "teamchat_post", "calendar_book_call", "crm_upsert_lead",
           "crm_record_opt_out", "crm_record_inbound_contact", "crm_create_quote", "crm_request_discount",

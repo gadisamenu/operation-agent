@@ -65,7 +65,7 @@ def normalise(raw):
         kind = "approval.decided"
     elif re.search(r"stop|kill", typ):
         kind = "stop"
-    elif re.search(r"order", typ):
+    elif re.search(r"order|delivery", typ):
         kind = "order.status"
     elif re.search(r"price|rule|owner|change|policy", typ):
         kind = "owner.change"
