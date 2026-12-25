@@ -81,7 +81,7 @@
       "items": {
         "type": "string"
       },
-      "minItems": 10
+      "minItems": 1
     },
     "calendar": {
       "type": "object"

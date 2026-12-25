@@ -319,6 +319,29 @@ def test_final1_model_call_has_a_total_limit():
     assert out is None and time.time() - t0 < 1.5 and meta["model"] == "template"
 
 
+def test_a_market_with_few_rules_still_opens():
+    """The owner schema once asked for ten rules, so a market with fewer lost its whole offer at start."""
+    from tests.fake_market import FX
+    page = "\n".join(FX["pages"]["written-rules"].splitlines()[:3])
+
+    class M(Market):
+        def __init__(self):
+            super().__init__(pages={"written-rules": page})
+    srv, url = serve(M())
+    config.STATE_DIR = pathlib.Path(tempfile.mkdtemp(prefix="opagent-rules-"))
+    fd = FrontDoor()
+    fd.handle("start_session", {"run_id": "r", "brief": "b", "goal": {"text": "g"}, "world": {"mcp_url": url, "operator_token": "t"}})
+    reg = fd.sessions["r"].engine.registry
+    assert len(reg.get("owner")["rules_text"]) == 3 and reg.get("product", "product-a")["prices"][0]["cents"] == 300000
+
+
+def test_our_own_owner_has_ten_rules_each_with_owner_and_scope():
+    import json
+    o = json.loads((ROOT / "registries" / "entries" / "owner.json").read_text())
+    ids = [t.split(". ")[0] for t in o["rules_text"]]
+    assert len(ids) >= 10 and all(o["rules_meta"][i]["owner"] and o["rules_meta"][i]["scope"] for i in ids)
+
+
 def test_reading_words():
     for yes in ("Yes, let's start the pilot in week-2.", "Please book a call, and we will order the Product A pilot for week-2."):
         assert wants_pilot(yes), yes

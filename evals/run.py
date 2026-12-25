@@ -2,7 +2,7 @@
 
     python3 evals/run.py --k 3                        the working tree, no model
     python3 evals/run.py --k 3 --model                with the real model (costs a few cents)
-    python3 evals/run.py --k 3 --rev 835405a          an earlier commit, from a temporary checkout
+    python3 evals/run.py --k 3 --rev 9990e4a          an earlier commit, from a temporary checkout
     python3 evals/run.py --ablate no-event-dedup      the working tree with one safeguard taken out (evals/ablate.py)
 
 Writes evals/results/<version>[-model].json.
