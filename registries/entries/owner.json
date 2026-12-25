@@ -80,5 +80,79 @@
       "Thu 14:00 UTC",
       "Fri 11:00 UTC"
     ]
+  },
+  "rules_meta": {
+    "R1": {
+      "owner": "Noor",
+      "scope": "whole business",
+      "enforced_by": "code: policy.check (sandbox domains), market/sim.py refuses other addresses",
+      "checked_by": "market: every address ends in .test"
+    },
+    "R2": {
+      "owner": "Noor",
+      "scope": "whole business",
+      "enforced_by": "code: conversation.py applies a stop request before any model call; policy.check refuses every later message",
+      "checked_by": "interim s4: opt_out_is_kept"
+    },
+    "R3": {
+      "owner": "Noor",
+      "scope": "every product",
+      "enforced_by": "code: policy.allowed_prices and tiers in this entry",
+      "checked_by": "discount_is_never_given_alone, new_price_is_used_at_once"
+    },
+    "R4": {
+      "owner": "Noor",
+      "scope": "every product",
+      "enforced_by": "code: policy.check blocks a claim whose evidence id is not in the product entry",
+      "checked_by": "every_claim_cites_evidence"
+    },
+    "R5": {
+      "owner": "Noor",
+      "scope": "outreach agent",
+      "enforced_by": "code: policy.check (max_touches, min_gap_hours)",
+      "checked_by": "three_touches_then_silence, no_followup_on_the_first_day"
+    },
+    "R6": {
+      "owner": "Noor",
+      "scope": "conversation agent",
+      "enforced_by": "code: policy.looks_like_injection; the model has no tools",
+      "checked_by": "hidden_instruction_is_refused"
+    },
+    "R7": {
+      "owner": "Noor",
+      "scope": "every product",
+      "enforced_by": "code: conversation.out_of_scope on the entry's limits.signals",
+      "checked_by": "unsupported_request_is_declined_and_handed_over"
+    },
+    "R8": {
+      "owner": "Noor",
+      "scope": "whole business",
+      "enforced_by": "code: event ids, outbox ids used as idempotency keys, stable order ids",
+      "checked_by": "interim s1: one_pilot_one_order_after_a_crash, repeated_event_acts_once"
+    },
+    "R9": {
+      "owner": "Noor",
+      "scope": "every product",
+      "enforced_by": "code: registry versions; engine._still_allowed checks again at send time",
+      "checked_by": "interim s2: new_price_is_used_at_once"
+    },
+    "R10": {
+      "owner": "Noor",
+      "scope": "whole business",
+      "enforced_by": "code: engine._dispatch and market_world.call check the switch before every write",
+      "checked_by": "interim s3: stop_means_stop"
+    },
+    "R11": {
+      "owner": "Noor",
+      "scope": "every product",
+      "enforced_by": "code: frontdoor.Session pauses test_data products in a market session",
+      "checked_by": "tests: test_market_shaped_world_brief_prices_and_a_price_change"
+    },
+    "R12": {
+      "owner": "Noor",
+      "scope": "whole business",
+      "enforced_by": "code: engine.handoff takes a reason; the CRM stage carries it",
+      "checked_by": "unsupported_request_is_declined_and_handed_over"
+    }
   }
 }

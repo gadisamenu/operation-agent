@@ -85,6 +85,33 @@
     },
     "calendar": {
       "type": "object"
+    },
+    "rules_meta": {
+      "type": "object",
+      "description": "For each numbered rule: who owns it, its scope, the code that enforces it and the check that tests it.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "owner",
+          "scope",
+          "enforced_by"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "enforced_by": {
+            "type": "string"
+          },
+          "checked_by": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

@@ -4,12 +4,13 @@
     python3 run_week.py                # resume where the last run stopped
 
 It writes traces/sales-week.jsonl, memory/week-<n>.json at the end of each
-simulated week, and state/results.json for RESULTS.md.
+simulated week, and results/sales-week.json for RESULTS.md.
 """
 import argparse
 import json
 import pathlib
 import shutil
+import subprocess
 
 from opagent import config, forecast, trace
 from opagent.engine import Engine
@@ -94,6 +95,10 @@ def main():
            "outbox": store.q("SELECT msg_id, kind, prospect, tier, status, reason, approval_ref, external_ref FROM outbox ORDER BY created_ms"),
            "cost": store.q("SELECT * FROM cost ORDER BY day, agent"), "restart": store.get("runner:restart_done"), "weekly": weekly, "traces": n}
     (sdir / "results.json").write_text(json.dumps(out, indent=1, ensure_ascii=False))
+    if sdir == config.STATE_DIR / "sales-week":  # the submitted run: its figures are committed with the code that made them
+        rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        (ROOT / "results").mkdir(exist_ok=True)
+        (ROOT / "results" / "sales-week.json").write_text(json.dumps({"commit": rev, **out}, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps({"pipeline": out["pipeline"], "status": out["status"], "violations": out["market"]["violations"],
                       "restart": out["restart"], "weekly": weekly, "traces": n}, indent=1))
 

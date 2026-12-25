@@ -2,7 +2,7 @@
 
     python3 relay.py
 
-Needs RELAY_KEY and SIMHOURS_HOST in .env. Three pollers long-poll the relay
+Needs RELAY_KEY and SIMHOURS_HOST in .env. Two pollers long-poll the relay
 inbox; each item is answered once (a repeated message_id gets the first answer)
 and acknowledged.
 """

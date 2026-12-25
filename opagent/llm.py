@@ -19,7 +19,25 @@ EST_IN_PER_M, EST_OUT_PER_M = 0.15, 0.60
 
 # requests' timeout counts silence, not the whole call: final run 1 waited 138 s on one answer. This limit is total.
 TOTAL_S = 20
-_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="llm")
+_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=12, thread_name_prefix="llm")
+# Some new connections stall in the TLS handshake (measured 25 Dec: 14 of 24), so connections are kept open and
+# a stalled one is given up early and tried again. A call that did connect is not repeated.
+CONNECT_S, CONNECT_TRIES = 2.5, 6
+_HTTP = requests.Session()
+_HTTP.mount("https://", requests.adapters.HTTPAdapter(pool_connections=1, pool_maxsize=12))
+
+
+def _post(body, key):
+    end = time.time() + TOTAL_S
+    for attempt in range(CONNECT_TRIES):
+        try:
+            return _HTTP.post(URL, json=body, timeout=(CONNECT_S, TOTAL_S),
+                              headers={"Authorization": f"Bearer {key}", "X-Title": "operator-agent"})
+        except (requests.ConnectionError, requests.Timeout) as e:
+            # a stalled handshake is reported as a read timeout, but with the connect limit in its text
+            waited_for_answer = isinstance(e, requests.ReadTimeout) and f"timeout={CONNECT_S}" not in str(e)
+            if waited_for_answer or time.time() + CONNECT_S > end or attempt == CONNECT_TRIES - 1:
+                raise
 
 
 class Budget:
@@ -63,8 +81,7 @@ class LLM:
                 "response_format": {"type": "json_object"}, "usage": {"include": True},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         try:
-            r = _POOL.submit(requests.post, URL, json=body, timeout=(5, TOTAL_S),
-                             headers={"Authorization": f"Bearer {self.key}", "X-Title": "operator-agent"}).result(TOTAL_S)
+            r = _POOL.submit(_post, body, self.key).result(TOTAL_S)
             r.raise_for_status()
             d = r.json()
         except Exception as e:  # network or provider failure: fall back, never crash the run
