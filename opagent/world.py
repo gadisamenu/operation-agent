@@ -166,7 +166,7 @@ class WorldServices(Services):
                 raise TransientError(str(e))
             raise
 
-    def send_mail(self, to, subject, body, key, prospect=None):
+    def send_mail(self, to, subject, body, key, prospect=None, **kw):
         r = self._call("send_mail", {"to": to, "subject": subject, "body": body, "idempotency_key": key})
         return _ref(r, "message_id", "id")
 

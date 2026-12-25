@@ -12,7 +12,7 @@ class TransientError(Exception):
 
 
 class Services:
-    def send_mail(self, to, subject, body, key, prospect=None): raise NotImplementedError
+    def send_mail(self, to, subject, body, key, prospect=None, **kw): raise NotImplementedError
     def request_approval(self, kind, summary, payload, key): raise NotImplementedError
     def free_slots(self): raise NotImplementedError
     def book_call(self, prospect, slot, key): raise NotImplementedError

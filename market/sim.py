@@ -55,7 +55,7 @@ class LocalMarket(Services):
         return False
 
     # --- Services ---------------------------------------------------------
-    def send_mail(self, to, subject, body, key, prospect=None):
+    def send_mail(self, to, subject, body, key, prospect=None, **kw):
         if self._seen('mail:'+key):
             return self._seen('mail:'+key)
         now = self.s.now_ms()

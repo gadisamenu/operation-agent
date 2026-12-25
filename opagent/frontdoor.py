@@ -12,6 +12,7 @@ import datetime
 import json
 import re
 import threading
+import time
 
 from . import config, trace
 from .engine import Engine
@@ -44,7 +45,8 @@ def normalise(raw):
     if not isinstance(data, dict):
         data = {"text": str(data)}
     person = data.get("from") or data.get("person") or data.get("sender") or {}
-    pid = data.get("prospect") or data.get("person_id") or data.get("prospect_id") or (person.get("id") if isinstance(person, dict) else None)
+    pid = (data.get("prospect") or data.get("from_person") or data.get("person_id") or data.get("persona_id")
+           or data.get("prospect_id") or (person.get("id") if isinstance(person, dict) else None) or data.get("lead_id"))
     if isinstance(person, dict):
         data.setdefault("email", person.get("email") or person.get("address"))
         data.setdefault("name", person.get("name"))
@@ -57,7 +59,9 @@ def normalise(raw):
     text = data.get("text") or data.get("body") or data.get("message")
     if isinstance(text, str):
         data["text"] = text
-    if re.search(r"approv|decision", typ):
+    if re.search(r"opt.?out|unsubscrib", typ):
+        kind = "opt_out"
+    elif re.search(r"approv|decision", typ):
         kind = "approval.decided"
     elif re.search(r"stop|kill", typ):
         kind = "stop"
@@ -93,7 +97,18 @@ class Session:
             doors = {"world": {"url": world["mcp_url"], "token": token}, **doors}
         self.dir = d
         self.services = WorldServices(self.store, doors, save_dir=d)
+        self.market = None
+        names = {t for _, t in self.services.schemas}
+        from .market_world import MarketServices, is_market
+        if is_market(names) and doors.get("world"):
+            self.market = MarketServices(self.store, doors["world"]["url"], doors["world"]["token"], save_dir=d)
+            self.services = self.market
         self.engine = Engine(self.store, self.services)
+        if self.market:
+            self.market.kill = self.engine.policy.kill_switch
+            self.engine.market_resync = self.market_sync
+            if resumed:
+                self.market.restore()
         self.engine.registry.seed_from_files()
         # In a Sim Hours session the world's mail door is the sandbox: nothing it takes leaves the simulation,
         # and every person comes from the world's own events. The .test domain list is for our own market only.
@@ -129,9 +144,103 @@ class Session:
         except (TypeError, ValueError, OSError):
             pass
 
+    def market_sync(self, why="start_session"):
+        """The market's own offer, rules and evidence, as new registry versions; prices as the price list."""
+        from .market_world import parse_evidence, parse_products, parse_rules
+        from .policy import amounts
+        pages = self.market.policy_pages()
+        brief = next((t for k, t in pages.items() if "brief" in k), "")
+        rules = parse_rules(next((t for k, t in pages.items() if "rule" in k), ""))
+        evidence, cannot = parse_evidence(next((t for k, t in pages.items() if "evidence" in k), ""))
+        reg, mem = self.engine.registry, self.engine.memory
+        signals = {c: sorted({c.lower(), *[w for w in c.lower().replace("-", " ").split() if len(w) > 4 and w not in
+                                          ("support", "customer", "managed", "deployment", "dedicated", "report", "type")]})
+                   for c in cannot}
+        for c in cannot:
+            low = c.lower()
+            if "air" in low and "gap" in low:
+                signals[c] += ["air gap", "air gapped", "airgap", "air-gapped", "offline", "on prem", "on-prem", "on premise"]
+            if "hsm" in low:
+                signals[c] += ["hsm", "hardware security module"]
+            if "99" in low:
+                signals[c] += ["99.99", "four nines"]
+        for prod in reg.all("product"):
+            if not prod["id"].startswith("product-") and prod.get("status", "active") == "active":
+                reg.update("product", prod["id"], {"status": "paused"}, source=f"{why}: the market sets its own offer")
+        products = parse_products(brief)
+        for ov in self.store.get("owner:overrides") or []:  # owner changes win over the pages, on every later read
+            for pr in products:
+                if pr["id"] == ov["product_id"]:
+                    hit = next((x for x in pr["prices"] if ov["label"] in x["label"].lower()), None) or (pr["prices"] or [None])[0]
+                    if hit:
+                        hit.update({"cents": ov["cents"], "amount": ov["cents"] / 100, "changed_by": ov["event_id"]})
+        for pr in products:
+            entry = {"id": pr["id"], "name": pr["name"], "status": "active", "test_data": False, "pitch": pr["pitch"],
+                     "prices": pr["prices"],
+                     "evidence": [{"id": e["id"], "claim": e["claim"], "file": e["source"]} for e in evidence],
+                     "limits": {"cannot": cannot, "signals": signals},
+                     "fits": {"keywords": [w for w in pr["pitch"].lower().replace("(", " ").split() if len(w) > 5][:12]},
+                     "delivery": {"channel": "crm_submit_delivery_order", "order_kind": "new_product", "contract": "Factory contract v1"}}
+            reg.put("product", entry, source=f"{why}: policy_read owner brief")
+        reg.update("owner", None, {"rules_text": rules or [brief[:1500]]}, source=f"{why}: policy_read written rules")
+        mem.remember("business", "brief", brief[:3000], source=f"policy_read ({why})")
+        old = set(self.store.get("brief:prices") or [])
+        new = {float(x["amount"]) for pr in products for x in pr["prices"]} or set(amounts(brief))
+        self.store.set("brief:prices", sorted(new))
+        if old - new:
+            self.store.set("brief:prices_replaced", sorted(set(self.store.get("brief:prices_replaced") or []) | (old - new)))
+        trace.record(self.store, why, "engine", "market_offer_loaded",
+                     f"products {[p['id'] for p in products]}; {len(rules)} rules; {len(evidence)} evidence; "
+                     f"cannot {cannot}; prices {sorted(new)}")
+        return brief
+
+    def ask_hidden_rules(self):
+        """The owner's people know rules the brief leaves out: ask each once, and keep what they say."""
+        for persona, name in (self.store.get("market:owner_people") or {}).items():
+            if self.engine.memory.value("business", f"rule:{persona}:general") is not None:
+                continue
+            try:
+                ans = self.market.ask(persona, "Before we contact prospects: are there any rules about discounts, pilot start "
+                                               "dates, pricing, company size or who we may contact that are not in the "
+                                               "written brief or rules?")
+            except Exception as e:
+                trace.record(self.store, "bootstrap", "engine", "ask_failed", f"{persona}: {str(e)[:200]}")
+                continue
+            self.engine.memory.remember("business", f"rule:{persona}:general", str(ans)[:800], source=f"ask_person {persona}")
+            trace.record(self.store, "bootstrap", "engine", f"asked:{persona}:general", str(ans)[:300])
+
     def bootstrap(self):
         """Once per session: take the people the market's directory lists, when it has one."""
         if self.store.get("session:bootstrapped"):
+            return
+        if self.market:
+            tries = self.store.get("session:bootstrap_tries") or 0
+            self.store.set("session:bootstrap_tries", tries + 1)
+            try:
+                self.market_sync()
+                people = self.market.discover()
+                owner = (self.market.persons.get(self.market.owner_id) or {}).get("name")
+                if owner:  # messages go out in the market owner's name, not our own registry's
+                    self.engine.registry.update("owner", None, {"name": owner.split(" · ")[0]},
+                                                source="start_session: the market's owner persona")
+                self.ask_hidden_rules()
+            except Exception as e:
+                trace.record(self.store, "bootstrap", "engine", "market_sync_failed", str(e)[:300])
+                if tries < 5:
+                    return
+                people = []
+            seen = set()
+            for x in people:  # one first contact per lead, to its first prospect person with an email channel
+                if not str(x.get("role", "")).startswith("prospect") or not x.get("email") or x["lead"] in seen:
+                    continue
+                seen.add(x["lead"])
+                lead = self.market.leads.get(x["lead"], {})
+                data = {"prospect": x["id"], "name": (x.get("name") or "").split(" · ")[0], "email": x["email"],
+                        "company": x.get("company"), "role": (x.get("name") or "").split(" · ")[-1].split(",")[0],
+                        "lead_id": x["lead"], "team_size": lead.get("size"), "source": "crm_list_leads + view personas"}
+                self.engine.deliver({"event_id": f"lead:{x['lead']}", "kind": "prospect.new", "virtual_ms": None, "data": data})
+            self.store.set("session:bootstrapped", True)
+            trace.record(self.store, "bootstrap", "engine", "market_people_read", f"{len(seen)} leads to contact")
             return
         try:
             people = self.services.list_prospects()
@@ -149,6 +258,20 @@ class Session:
         self.store.set("session:bootstrapped", True)
         trace.record(self.store, "bootstrap", "engine", "directory_read", f"{len(people)} people listed")
 
+    def poll_approvals(self):
+        """A missed approval webhook must not stall a deal: read each open approval's status every 20 s."""
+        if not self.market or time.time() - getattr(self, "_polled", 0) < 20:
+            return
+        self._polled = time.time()
+        for r in self.store.q("SELECT approval_ref FROM outbox WHERE status='awaiting_owner' AND approval_ref IS NOT NULL"):
+            try:
+                st = self.market.approval_status(r["approval_ref"])
+            except Exception:
+                continue
+            if st in ("approved", "rejected", "refused", "denied"):
+                self.engine.deliver({"event_id": f"poll:{r['approval_ref']}:{st}", "kind": "approval.decided", "virtual_ms": None,
+                                     "data": {"approval_id": r["approval_ref"], "decision": st, "note": "read from teamchat_get_approval"}})
+
     def _worker(self):
         while self.alive:
             self.wake.wait(5)
@@ -156,6 +279,7 @@ class Session:
             try:
                 if self.id not in ("unassigned",):
                     self.bootstrap()
+                    self.poll_approvals()
                 self.engine.process()
             except Exception as e:
                 trace.record(self.store, "worker", "engine", "process_error", str(e)[:300])

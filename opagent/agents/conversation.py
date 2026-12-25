@@ -153,15 +153,27 @@ class ConversationAgent(Agent):
             self.e.set_stage(pid, "paused", "asked for later")
         elif intent in ("price",):
             body = (answer or {}).get("body") or self.price_text(product)
+            p0 = (product.get("prices") or [{}])[0]
             self.e.enqueue(task, "quote", pid, {"subject": f"Price for {product['name']}", "body": body,
+                                                "price_cents": p0.get("cents") or int(float(p0.get("amount", 0)) * 100),
+                                                "amount_cents": p0.get("cents") or int(float(p0.get("amount", 0)) * 100),
                                                 "claims": (answer or {}).get("claims", []), "product": product["id"],
                                                 "product_version": product["_version"]})
         elif intent == "redirect":
             self.e.handoff(task, pid, "says someone else decides: " + text[:160])
         elif intent == "discount":
-            self.e.handoff(task, pid, "asked for a discount; only the owner can decide")
+            said = self.e.ask_owner_people(task, pid, "discount",
+                                           f"{(self.prospect(pid) or {}).get('company') or pid} asks for a discount on "
+                                           f"{product['name']}: \"{text[:200]}\". What is our discount rule?")
+            self.e.handoff(task, pid, "asked for a discount; only the owner can decide, list price stands until then"
+                           + (f". Owner's people: {said[:300]}" if said else ""))
         elif intent == "book_call":
             self.e.book_call(task, pid)
+            if re.search(r"\bpilot\b", text, re.I) and re.search(r"\b(order|start|ready|go ahead|sign)\b", text, re.I):
+                # "book a call and order the pilot": both, the order still waits for the owner
+                self.e.add_task({"event_id": task["event_id"], "agent": "pilot", "prospect": pid,
+                                 "payload": {"kind": "draft_order", "product": product["id"], "text": text},
+                                 "trigger": task.get("trigger")})
         elif intent == "yes_pilot":
             self.e.add_task({"event_id": task["event_id"], "agent": "pilot", "prospect": pid,
                              "payload": {"kind": "draft_order", "product": product["id"], "text": text},

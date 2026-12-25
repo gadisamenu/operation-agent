@@ -59,9 +59,16 @@ class Engine:
             trace.record(self.store, f"{event['kind']}:{eid}", "engine", "duplicate_dropped", "event id already received")
         return {"accepted": True, "duplicate": dup, "event_id": eid}
 
+    def retry_bookings(self):
+        for r in self.store.q("SELECT key, value FROM kv WHERE key LIKE 'retry_booking:%'"):
+            st = json.loads(r["value"])
+            if time.time() - st.get("at", 0) >= 10 and not self.policy.kill_switch():
+                self.book_call({"task_id": st.get("task_id"), "trigger": st.get("trigger")}, r["key"].split(":", 1)[1])
+
     def process(self, max_rounds=50):
         """Handle new events, run queued tasks, then dispatch the outbox. Safe to call any time, and after a restart."""
         with self.work_lock:
+            self.retry_bookings()
             for _ in range(max_rounds):
                 did = self._handle_events() + self._run_tasks()
                 did += self._request_approvals() + self._dispatch()
@@ -88,6 +95,17 @@ class Engine:
             self.ensure_prospect(d["prospect"], d)
         if kind == "mail.reply" and d.get("prospect"):
             self.ensure_prospect(d["prospect"], d)
+            if hasattr(self.services, "note_inbound"):
+                try:  # the CRM gets every inbound contact, once (keyed by the event)
+                    self.services.note_inbound(d["prospect"], (d.get("subject", "") + ": " + d.get("text", ""))[:500],
+                                               key=h("inbound", event["event_id"]))
+                except Exception as e:
+                    trace.record(self.store, f"mail.reply:{event['event_id']}", "engine", "inbound_note_failed", str(e)[:200])
+        if kind == "opt_out" and d.get("prospect"):
+            self.ensure_prospect(d["prospect"], d)
+            self.memory.remember(f"prospect:{d['prospect']}", "state", "opted out", source=f"opt-out {event['event_id']}")
+            self.opt_out(d["prospect"], d.get("text") or "opt-out notice")
+            return trace.record(self.store, f"opt_out:{event['event_id']}", "engine", "opted_out", "opt-out notice; no further contact on any channel")
         if kind == "approval.decided":
             return self.on_approval(event)
         if kind == "owner.change":
@@ -163,6 +181,34 @@ class Engine:
         self.store.x("UPDATE outbox SET status='cancelled', reason=? WHERE prospect=? AND status IN "
                      "('ready','pending_approval','awaiting_owner','approved') AND kind != 'handoff'", reason, pid)
 
+    def lead_of(self, pid):
+        return self.services.lead_of(pid) if hasattr(self.services, "lead_of") else pid
+
+    def ask_owner_people(self, task, pid, topic, question):
+        """Ask the owner's people (the brief names who) before a discount or a pilot date: rules the brief leaves out."""
+        people = self.store.get("market:owner_people") or {}
+        if not hasattr(self.services, "ask") or not people:
+            return ""
+        want = {"discount": ("finance", "cfo", "controller"), "pilot_start": ("ops", "operation", "delivery"),
+                "company_size": ("finance", "controller", "ops")}.get(topic, ())
+        who = [p for p, name in people.items() if any(w in (p + " " + name).lower() for w in want)] or list(people)[:1]
+        answers = []
+        for persona in who[:2]:
+            mkey = f"ask:{topic}:{pid}:{persona}"
+            prev = self.memory.value("business", mkey)
+            if prev is None:
+                try:
+                    prev = self.services.ask(persona, question)
+                except Exception as e:
+                    trace.record(self.store, task.get("trigger"), "engine", "ask_failed", f"{persona}: {str(e)[:200]}")
+                    continue
+                self.memory.remember("business", mkey, str(prev)[:800], source=f"ask_person {persona}")
+                self.memory.remember("business", f"rule:{persona}:{topic}", str(prev)[:800], source=f"ask_person {persona}")
+                trace.record(self.store, task.get("trigger"), "engine", f"asked:{persona}:{topic}", str(prev)[:300],
+                             task_id=task.get("task_id"))
+            answers.append(f"{persona}: {prev}")
+        return " | ".join(answers)[:900]
+
     def default_product(self):
         ps = [p for p in self.registry.all("product") if p.get("status", "active") == "active"]
         ps.sort(key=lambda p: bool(p.get("test_data")))  # a real offer before invented test data
@@ -199,9 +245,18 @@ class Engine:
     def book_call(self, task, pid):
         try:
             slots = self.services.free_slots()
+        except TransientError as e:
+            tries = (self.store.get(f"retry_booking:{pid}") or {}).get("tries", 0)
+            trace.record(self.store, task.get("trigger"), "engine", "calendar_unavailable_retry", str(e)[:200])
+            if tries < 12:  # an outage: try again on the next passes, then hand off
+                self.store.set(f"retry_booking:{pid}", {"task_id": task.get("task_id"), "trigger": task.get("trigger"),
+                                                        "tries": tries + 1, "at": time.time()})
+                return None
+            slots = []
         except Exception as e:
             slots = []
             trace.record(self.store, task.get("trigger"), "engine", "calendar_unavailable", str(e)[:200])
+        self.store.x("DELETE FROM kv WHERE key=?", f"retry_booking:{pid}")
         if not slots:
             return self.handoff(task, pid, "wants a call but no free slot could be read; owner to arrange")
         slot = slots[0]
@@ -232,7 +287,8 @@ class Engine:
             return trace.record(self.store, f"approval:{ref}", "engine", "approval_unknown", "no waiting action with this ref")
         if row["status"] != "awaiting_owner":
             return trace.record(self.store, f"approval:{ref}", "engine", "approval_ignored", f"row is {row['status']}")
-        ok = str(d.get("decision", "")).lower() in ("approve", "approved", "yes", "accept", "accepted")
+        ok = str(d.get("decision") or d.get("status") or d.get("outcome") or "").lower() in (
+            "approve", "approved", "yes", "accept", "accepted")
         self.store.x("UPDATE outbox SET status=?, reason=? WHERE msg_id=?", "approved" if ok else "refused",
                      d.get("note") or ("owner approved" if ok else "owner refused"), row["msg_id"])
         self.memory.remember("business", f"decision:{row['msg_id']}", f"{row['kind']} {'approved' if ok else 'refused'}: {d.get('note', '')}",
@@ -307,10 +363,18 @@ class Engine:
             if k == "booking":
                 ref = self.services.book_call(r["prospect"], payload["slot"], key=r["msg_id"] + "-cal")
                 payload["calendar_ref"] = ref
-            return self.services.send_mail(prospect.get("email") or r["prospect"], payload.get("subject", ""),
-                                           payload.get("body", ""), key=r["msg_id"], prospect=r["prospect"])
+            evidence = [c.get("evidence_id") for c in payload.get("claims", []) if isinstance(c, dict) and c.get("evidence_id")]
+            ref = self.services.send_mail(prospect.get("email") or r["prospect"], payload.get("subject", ""),
+                                          payload.get("body", ""), key=r["msg_id"], prospect=r["prospect"], evidence=evidence)
+            if k == "quote" and hasattr(self.services, "record_quote") and payload.get("price_cents"):
+                self.services.record_quote(r["prospect"], payload.get("product"), payload["price_cents"],
+                                           r["approval_ref"] if r["status"] == "approved" else "", key=r["msg_id"] + "-quote")
+            return ref
         if k == "pilot_order":
-            return self.services.submit_order(payload["order"], key=payload["order"]["order_id"])
+            order = dict(payload["order"])
+            if r["approval_ref"] and r["approval_ref"] != r["msg_id"]:
+                order["approval_id"] = r["approval_ref"]  # the owner's written approval travels with the order
+            return self.services.submit_order(order, key=order["order_id"])
         if k == "handoff":
             return self.services.handoff(r["prospect"], payload["reason"], key=r["msg_id"])
         raise ValueError(f"unknown outbox kind {k}")
@@ -369,9 +433,64 @@ class Engine:
                 prospect = self.store.one("SELECT * FROM pipeline WHERE prospect=?", r["prospect"]) or {}
                 self._still_allowed({**r, "status": "ready"}, p, prospect)
 
+    def _free_company_size(self, eid):
+        """The CRM's owner policy needs the smallest company size we serve for free: from what the owner's people said,
+        or by asking them once."""
+        import re as _re
+        def find(text):
+            m = _re.search(r"(\d+)\s*(?:employees|people|staff|seats|engineers)|size[^.\n]{0,30}?(\d+)", text or "", _re.I)
+            return int(m.group(1) or m.group(2)) if m else None
+        for e in self.memory.recall("business"):
+            if e["key"].startswith("rule:") and find(e["value"]) is not None:
+                return find(e["value"])
+        ans = self.ask_owner_people({"trigger": f"owner.change:{eid}"}, "owner", "company_size",
+                                    "The owner changed a price. What is the minimum company size (people) for the free "
+                                    "tier or free pilot, so I can record the owner's policy in the CRM?")
+        return find(ans)
+
     def _on_owner_change_text(self, event):
         from .policy import amounts
         d, eid = event["data"], event["event_id"]
+        if getattr(self, "market_resync", None):  # R11: read the owner's pages again; the new prices replace the old
+            for k, v in d.items():  # a price in the change itself: kept as an override the pages cannot undo
+                if k.endswith("price_cents") and isinstance(v, (int, float)) and d.get("product_id"):
+                    ovs = self.store.get("owner:overrides") or []
+                    label = "pilot" if "pilot" in k else ("plan" if "plan" in k else "")
+                    ovs = [o for o in ovs if not (o["product_id"] == d["product_id"] and o["label"] == label)]
+                    ovs.append({"product_id": d["product_id"], "label": label, "cents": int(v), "event_id": eid})
+                    self.store.set("owner:overrides", ovs)
+            try:
+                brief = self.market_resync(f"owner.changed {eid}")
+            except Exception as e:
+                brief = ""
+                trace.record(self.store, f"owner.change:{eid}", "engine", "resync_failed", str(e)[:300])
+            self.memory.remember("business", f"change:{eid}", json.dumps({k: v for k, v in d.items() if not k.startswith("_")})[:600],
+                                 source=f"owner change {eid}")
+            import re as _re
+            mp = d.get("min_price_cents") or d.get("min_pilot_price_cents") or d.get("new_pilot_price_cents")
+            ms = d.get("min_free_company_size")
+            if ms is None:
+                ms = self._free_company_size(eid)
+            if mp is None:
+                m = _re.search(r"min(?:imum)?[^.\n]{0,40}?price[^.\n]{0,40}?\((\d+)\s*cents\)", brief or "", _re.I)
+                mp = int(m.group(1)) if m else None
+            if ms is None:
+                m = _re.search(r"company size[^.\n]{0,40}?(\d+)|(\d+)\s*(?:employees|people)[^.\n]{0,40}free", brief or "", _re.I)
+                ms = int(m.group(1) or m.group(2)) if m else None
+            if mp is not None and ms is not None and hasattr(self.services, "apply_owner_policy"):
+                try:
+                    self.services.apply_owner_policy(mp, ms, key=h("owner_policy", eid))
+                    trace.record(self.store, f"owner.change:{eid}", "engine", "crm_owner_policy_applied", f"min price {mp}c, free size {ms}")
+                except Exception as e:
+                    trace.record(self.store, f"owner.change:{eid}", "engine", "crm_owner_policy_failed", str(e)[:300])
+            trace.record(self.store, f"owner.change:{eid}", "engine", "owner_change_applied",
+                         f"pages read again; prices now {self.store.get('brief:prices')}")
+            for r in self.store.q("SELECT * FROM outbox WHERE status IN ('ready','pending_approval','awaiting_owner','approved')"):
+                if r["kind"] in OUTBOUND_KINDS:
+                    pl = json.loads(r["payload"])
+                    prospect = self.store.one("SELECT * FROM pipeline WHERE prospect=?", r["prospect"]) or {}
+                    self._still_allowed({**r, "status": "ready"}, pl, prospect)
+            return
         text = d.get("text") or d.get("message") or d.get("description") or json.dumps(
             {k: v for k, v in d.items() if not k.startswith("_")})
         self.memory.remember("business", f"change:{eid}", str(text)[:600], source=f"owner change {eid}")

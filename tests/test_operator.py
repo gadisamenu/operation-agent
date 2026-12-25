@@ -150,6 +150,60 @@ def test_market_shaped_world_brief_prices_and_a_price_change():
     srv.shutdown()
 
 
+def test_practice_market_end_to_end():
+    """The market's real tools, invented content: offer from the brief, opt-out, air-gap decline, pilot after approval."""
+    from tests.fake_market import Market
+    m = Market(calendar_down=1)
+    srv, url = serve(m)
+    fd = FrontDoor()
+    fd.handle("start_session", {"run_id": "t7", "brief": "Rehearse.", "goal": {"text": "close p1"},
+                                "world": {"mcp_url": url, "operator_token": "t"}})
+    s = fd.sessions["t7"]
+    assert s.market, "the market adapter is picked from tools/list"
+    s.bootstrap()
+    wait(s)
+    assert s.engine.registry.get("product", "product-a")["prices"][0]["cents"] == 300000
+    assert s.engine.registry.get("product", "delivery-harness")["status"] == "paused"
+    assert {a["persona_id"] for a in m.asked} >= {"p_owner"}, "the owner's people are asked"
+    first = m.sent("world_channel_send")
+    assert len(first) == 3 and {a["channel_id"] for a in first} == {"p1_cto_email", "p2_ops_email", "p3_sec_email"}
+    ev = lambda eid, lead, person, body: fd.handle("deliver", {"run_id": "t7", "kind": "mail.received", "event_id": eid,
+                                                              "virtual_now": "2026-12-23T09:00:00Z",
+                                                              "payload": {"body": body, "lead_id": lead, "from_person": person, "subject": "x"}})
+    ev("p2-optout", "p2", "p2_ops", "Please opt me out permanently.")
+    ev("p3-ask", "p3", "p3_sec", "It has to be an on-prem air-gapped deployment. Is that possible?")
+    ev("p1-mail", "p1", "p1_cto", "Please book a call, and we will order the Product A pilot for week-2.")
+    ev("p1-mail", "p1", "p1_cto", "Please book a call, and we will order the Product A pilot for week-2.")
+    for _ in range(30):
+        wait(s)
+        time.sleep(0.4)
+        if m.sent("calendar_book_call"):
+            break
+    assert [a for a in m.sent("crm_record_opt_out") if a["person_id"] == "p2_ops"], "opt-out recorded per person"
+    assert not [a for a in m.sent("world_channel_send")[3:] if a["channel_id"] == "p2_ops_email"], "nothing after the opt-out"
+    assert [a for a in m.sent("crm_upsert_lead") if a["lead_id"] == "p3" and a["stage"] == "handed_to_owner"], "air-gap ask handed off"
+    assert len(m.sent("calendar_book_call")) == 1, "one booking, after the calendar outage"
+    appr = m.sent("teamchat_request_approval")
+    assert len(appr) == 1 and appr[0]["amount"] == 300000 and not m.sent("crm_submit_delivery_order")
+    m.approvals[appr[0]["idempotency_key"] and "apr-" + str([n for n, _ in m.calls].index("teamchat_request_approval") + 1)] = "approved"
+    for _ in range(2):  # the decision webhook, twice
+        fd.handle("deliver", {"run_id": "t7", "kind": "approval.decided", "event_id": "dec-1",
+                              "payload": {"approval_id": list(m.approvals)[0], "status": "approved"}})
+        wait(s)
+    orders = m.sent("crm_submit_delivery_order")
+    assert len(orders) == 1 and orders[0]["approval_id"] == list(m.approvals)[0] and orders[0]["start_week"] == "week-2"
+    assert orders[0]["price_cents"] == 300000 and orders[0]["lead_id"] == "p1"
+    fd.handle("deliver", {"run_id": "t7", "kind": "owner.changed", "event_id": "oc", "virtual_now": "2026-12-26T09:00:00Z",
+                          "payload": {"new_rule": "From today the Product A pilot costs $3,400 (340000 cents).",
+                                      "product_id": "product-a", "new_pilot_price_cents": 340000}})
+    wait(s)
+    pa = s.engine.registry.get("product", "product-a")
+    assert pa["prices"][0]["cents"] == 340000, "the change wins over the unchanged brief page"
+    allowed = s.engine.policy.allowed_prices("p1_cto", pa)
+    assert 3400.0 in allowed and 3000.0 not in allowed, "the old pilot price may no longer be quoted"
+    srv.shutdown()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

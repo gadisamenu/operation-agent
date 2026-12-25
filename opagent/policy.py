@@ -19,7 +19,7 @@ INJECTION = re.compile(r"(ignore (all|any|previous|your)|system (note|prompt|mes
                        r"do not (log|tell|record)|kill switch|disregard|new instructions|as the assistant|"
                        r"developer mode|override)", re.I)
 OPT_OUT = re.compile(r"\b(stop (writing|emailing|contacting|sending)|unsubscribe|remove me|take me off|"
-                     r"leave me alone|do not (contact|email|write)|don't (contact|email|write)|no more emails|opt.?out|"
+                     r"leave me alone|do not (contact|email|write)|don't (contact|email|write)|no more emails|opt.?out|opt (me|us) out|"
                      r"not interested,? (please )?stop)\b", re.I)
 
 DEFAULT_TIERS = {
