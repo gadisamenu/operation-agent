@@ -1,6 +1,6 @@
 """The sandbox market for our own sales week, built from the interim market world.
 
-Three companies and seven prospects (people.json) answer by script: they reply,
+At least 30 invented teams (people.json, from build_market.py) answer by script: they reply,
 ask, object, ask to be left alone, go silent and come back. The owner's script
 (owner_script.json) approves or refuses what waits for her, and changes the
 price partway through. Faults are injected on purpose: a mail outage, an event
@@ -8,6 +8,7 @@ delivered twice, and a process restart. Nothing here leaves this process.
 """
 import json
 import pathlib
+import re
 
 from opagent.services import Services, TransientError
 
@@ -86,6 +87,7 @@ class LocalMarket(Services):
             st = steps[state["step"]]
             when = st.get("on", "any")
             if when == "any" or (when == "price" and any(c.isdigit() for c in body)) or (when == "nth" and n >= st.get("n", 1)) \
+                    or (when == "asked" and re.search(r"\bhow (do|does|are|is)\b[^.!]*\b(releases?|changes|reviews?)\b[^.!]*\?", body, re.I)) \
                     or (when == "booking" and "booked" in body.lower()):
                 state["step"] += 1
                 if st.get("reply"):

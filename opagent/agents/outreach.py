@@ -26,6 +26,10 @@ class OutreachAgent(Agent):
                     f"{(self.r.get('owner') or {}).get('name', 'the owner')}")
             subj = f"{product['name']} for {prospect.get('company', 'your team')}"
         elif int(prospect.get("touches") or 0) <= 1 and len(product.get("evidence") or []) > 1:
+            ask = ((self.r.get("owner") or {}).get("rules") or {}).get("discovery_question")
+            if ask and self.s.get("learning:angle") == "question":  # chosen by the weekly forecast (forecast.py)
+                return {"subject": f"Re: {product['name']}", "claims": [],
+                        "body": f"Hi {name},\n\n{ask}\n\nOperator agent for {(self.r.get('owner') or {}).get('name', 'the owner')}"}
             ev = product["evidence"][1]  # a second, different fact; the last note below says it is the last
             body = (f"Hi {name},\n\nOne more fact about {product['name']}:\n\n{ev['claim']}\n\n"
                     "Would a short call be useful?\n\nOperator agent for "
@@ -50,6 +54,8 @@ class OutreachAgent(Agent):
             return
         out, manifest, meta = self.think(task, SYSTEM + f"\nMessage kind: {kind}.", prospect_id=pid, product_id=product_id)
         draft = clean(out) or self.template(kind, prospect, product)
+        if kind == "followup" and self.s.get("learning:angle") == "question":
+            draft, out = self.template(kind, prospect, product), None  # the owner's own question, word for word
         if out and draft is not out and not clean(out):
             meta = {**meta, "why": "model draft overclaimed or was empty; evidence template used"}
         self.log(task, f"draft:{kind}", f"product {product_id} v{product['_version']}", manifest, meta)

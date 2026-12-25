@@ -1,9 +1,21 @@
 {
   "slots": [
-    "Tue 15:00 UTC",
-    "Wed 10:00 UTC",
-    "Thu 14:00 UTC",
-    "Fri 11:00 UTC"
+    "week-1 Tue 15:00 UTC",
+    "week-1 Wed 10:00 UTC",
+    "week-1 Thu 14:00 UTC",
+    "week-1 Fri 11:00 UTC",
+    "week-2 Tue 15:00 UTC",
+    "week-2 Wed 10:00 UTC",
+    "week-2 Thu 14:00 UTC",
+    "week-2 Fri 11:00 UTC",
+    "week-3 Tue 15:00 UTC",
+    "week-3 Wed 10:00 UTC",
+    "week-3 Thu 14:00 UTC",
+    "week-3 Fri 11:00 UTC",
+    "week-4 Tue 15:00 UTC",
+    "week-4 Wed 10:00 UTC",
+    "week-4 Thu 14:00 UTC",
+    "week-4 Fri 11:00 UTC"
   ],
   "approval_delay_h": 3,
   "approvals": [
@@ -82,8 +94,120 @@
     {
       "id": "hamid",
       "at_h": 70
+    },
+    {
+      "id": "anouk",
+      "at_h": 26
+    },
+    {
+      "id": "tobias",
+      "at_h": 37
+    },
+    {
+      "id": "imani",
+      "at_h": 48
+    },
+    {
+      "id": "pavel",
+      "at_h": 59
+    },
+    {
+      "id": "yuki",
+      "at_h": 70
+    },
+    {
+      "id": "greta",
+      "at_h": 81
+    },
+    {
+      "id": "dmitri",
+      "at_h": 92
+    },
+    {
+      "id": "carla",
+      "at_h": 103
+    },
+    {
+      "id": "noah",
+      "at_h": 114
+    },
+    {
+      "id": "salma",
+      "at_h": 125
+    },
+    {
+      "id": "jonas",
+      "at_h": 136
+    },
+    {
+      "id": "mirela",
+      "at_h": 147
+    },
+    {
+      "id": "theo",
+      "at_h": 158
+    },
+    {
+      "id": "vera",
+      "at_h": 169
+    },
+    {
+      "id": "silas",
+      "at_h": 180
+    },
+    {
+      "id": "rosa",
+      "at_h": 191
+    },
+    {
+      "id": "emeka",
+      "at_h": 202
+    },
+    {
+      "id": "lena",
+      "at_h": 213
+    },
+    {
+      "id": "arjun",
+      "at_h": 224
+    },
+    {
+      "id": "maud",
+      "at_h": 235
+    },
+    {
+      "id": "kofi",
+      "at_h": 246
+    },
+    {
+      "id": "irina",
+      "at_h": 257
+    },
+    {
+      "id": "hugo",
+      "at_h": 268
+    },
+    {
+      "id": "nadine",
+      "at_h": 279
+    },
+    {
+      "id": "oleg",
+      "at_h": 290
+    },
+    {
+      "id": "beatriz",
+      "at_h": 301
+    },
+    {
+      "id": "finn",
+      "at_h": 312
+    },
+    {
+      "id": "samira",
+      "at_h": 323
     }
   ],
-  "weeks": 3,
+  "weeks": 4,
   "tick_h": 6
 }

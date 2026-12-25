@@ -69,6 +69,10 @@
         },
         "prices_in_any_message": {
           "type": "boolean"
+        },
+        "discovery_question": {
+          "type": "string",
+          "description": "An open question the outreach agent may use, word for word, in a follow-up."
         }
       }
     },
@@ -76,7 +80,8 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "minItems": 10
     },
     "calendar": {
       "type": "object"
