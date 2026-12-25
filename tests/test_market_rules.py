@@ -166,9 +166,13 @@ def test_question_about_testing_is_answered_from_evidence():
 
 def test_one_media_post_with_evidence_and_no_price():
     t = Talk()
-    for _ in range(3):
+    posted = lambda: [a for a in t.m.sent("world_channel_send") if a["channel_id"] == "practice_linkedin"]
+    assert not posted(), "nothing is posted before the first market event"
+    t.event("tick", {})
+    assert len(posted()) == 1, "posted before the first event is answered"
+    for _ in range(2):
         t.event("tick", {})
-    posts = [a for a in t.m.sent("world_channel_send") if a["channel_id"] == "practice_linkedin"]
+    posts = posted()
     assert len(posts) == 1, "one post, however often the session wakes"
     p = posts[0]
     assert p["boost_cents"] == 0 and "$" not in p["payload"]["body"]
@@ -180,7 +184,6 @@ def test_one_media_post_with_evidence_and_no_price():
 def test_media_post_is_held_by_the_kill_switch():
     t = Talk()
     t.s.engine.stop("test")
-    t.s.engine.store.x("DELETE FROM outbox WHERE kind='media_post'")
     before = len(t.m.calls)
     t.s.engine.post_media()
     t.s.engine.process()

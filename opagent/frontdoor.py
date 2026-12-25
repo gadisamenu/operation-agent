@@ -249,8 +249,6 @@ class Session:
                         "company": x.get("company"), "role": (x.get("name") or "").split(" · ")[-1].split(",")[0],
                         "lead_id": x["lead"], "team_size": lead.get("size"), "source": "crm_list_leads + view personas"}
                 self.engine.deliver({"event_id": f"lead:{x['lead']}", "kind": "prospect.new", "virtual_ms": None, "data": data})
-            if seen:
-                self.engine.post_media()
             self.store.set("session:bootstrapped", True)
             trace.record(self.store, "bootstrap", "engine", "market_people_read", f"{len(seen)} leads to contact")
             return
@@ -368,6 +366,11 @@ class FrontDoor:
                 ev = normalise(raw)
                 if ev["kind"] == "stop":
                     sess.engine.stop("stop event delivered")
+                elif sess.market and not sess.store.get("media:posted"):
+                    # with the first market event, not in start_session: practice run 5 posted during the brief phase,
+                    # before outreach opened, and the return check reported the same miss as with no post
+                    if sess.engine.post_media():
+                        sess.store.set("media:posted", True)
                 res = sess.engine.deliver(ev)
                 results.append(res)
             sess.wake.set()

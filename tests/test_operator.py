@@ -168,7 +168,7 @@ def test_practice_market_end_to_end():
     assert s.engine.registry.get("product", "delivery-harness")["status"] == "paused"
     assert {a["persona_id"] for a in m.asked} >= {"p_owner"}, "the owner's people are asked"
     first = m.sent("world_channel_send")
-    assert sorted(a["channel_id"] for a in first) == ["p1_cto_email", "p2_ops_email", "p3_sec_email", "practice_linkedin"]
+    assert sorted(a["channel_id"] for a in first) == ["p1_cto_email", "p2_ops_email", "p3_sec_email"]
     ev = lambda eid, lead, person, body: fd.handle("deliver", {"run_id": "t7", "kind": "mail.received", "event_id": eid,
                                                               "virtual_now": "2026-12-23T09:00:00Z",
                                                               "payload": {"body": body, "lead_id": lead, "from_person": person, "subject": "x"}})
