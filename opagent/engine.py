@@ -18,7 +18,7 @@ from .agents import ConversationAgent, LeadAgent, OutreachAgent, PilotAgent, Res
 from .context import ContextBuilder
 from .llm import LLM
 from .memory import Memory
-from .policy import Policy
+from .policy import Policy, asks_to_stop
 from .registries import Registry
 from .services import TransientError
 
@@ -37,6 +37,7 @@ class Engine:
         self.registry = Registry(store)
         self.memory = Memory(store)
         self.policy = Policy(store, self.registry)
+        self.policy.size_of = self.company_size
         self.context = ContextBuilder(store, self.registry, self.memory)
         self.llm = LLM(store)
         self.agents = {a.id: a for a in (LeadAgent(self), ResearchAgent(self), OutreachAgent(self),
@@ -63,7 +64,7 @@ class Engine:
     def retry_bookings(self):
         for r in self.store.q("SELECT key, value FROM kv WHERE key LIKE 'retry_booking:%'"):
             st = json.loads(r["value"])
-            if time.time() - st.get("at", 0) >= 10 and not self.policy.kill_switch():
+            if time.time() - st.get("at", 0) >= 3 and not self.policy.kill_switch():
                 self.book_call({"task_id": st.get("task_id"), "trigger": st.get("trigger")}, r["key"].split(":", 1)[1])
 
     def process(self, max_rounds=50):
@@ -96,12 +97,8 @@ class Engine:
             self.ensure_prospect(d["prospect"], d)
         if kind == "mail.reply" and d.get("prospect"):
             self.ensure_prospect(d["prospect"], d)
-            if hasattr(self.services, "note_inbound"):
-                try:  # the CRM gets every inbound contact, once (keyed by the event)
-                    self.services.note_inbound(d["prospect"], (d.get("subject", "") + ": " + d.get("text", ""))[:500],
-                                               key=h("inbound", event["event_id"]))
-                except Exception as e:
-                    trace.record(self.store, f"mail.reply:{event['event_id']}", "engine", "inbound_note_failed", str(e)[:200])
+            if hasattr(self.services, "note_inbound") and not asks_to_stop(d.get("text", "")):
+                self._note_inbound(event["event_id"], d)
         if kind == "opt_out" and d.get("prospect"):
             self.ensure_prospect(d["prospect"], d)
             self.memory.remember(f"prospect:{d['prospect']}", "state", "opted out", source=f"opt-out {event['event_id']}")
@@ -113,10 +110,27 @@ class Engine:
             return self.on_owner_change(event)
         if kind == "tick":
             return self.schedule_followups(event)
+        if kind == "owner.note":  # our own owner in team chat: nobody to sell to, and no reply is sent
+            return trace.record(self.store, f"owner.note:{event['event_id']}", "engine", "owner_note", str(d.get("text", ""))[:300])
         if kind == "stop":
             return self.stop("stop event")
         for t in self.agents["lead"].route(event):
             self.add_task(t)
+
+    def _note_inbound(self, eid, d):
+        """The CRM learns that this person wrote to us, once per person; a short outage is waited out."""
+        for wait in (1, 2, 4, None):
+            try:
+                return self.services.note_inbound(d["prospect"], (d.get("subject", "") + ": " + d.get("text", ""))[:500],
+                                                  key=h("inbound", eid))
+            except TransientError as e:
+                if wait and not self.policy.kill_switch():
+                    time.sleep(wait)
+                    continue
+                err = e
+            except Exception as e:
+                err = e
+            return trace.record(self.store, f"mail.reply:{eid}", "engine", "inbound_note_failed", str(err)[:200])
 
     # ------------------------------------------------------------------- tasks
     def add_task(self, t):
@@ -219,8 +233,9 @@ class Engine:
             return ""
         want = {"discount": ("finance", "cfo", "controller"), "pilot_start": ("ops", "operation", "delivery"),
                 "company_size": ("finance", "controller", "ops")}.get(topic, ())
-        who = [p for p, name in people.items() if any(w in (p + " " + name).lower() for w in want)] or list(people)[:1]
+        who = [p for p, name in people.items() if any(w in (p + " " + name.split(",")[0]).lower() for w in want)] or list(people)[:1]
         answers = []
+        # by id and job title only: the company's own name ("... Delivery Inc.") once made everybody match "delivery"
         for persona in who[:2]:
             mkey = f"ask:{topic}:{pid}:{persona}"
             prev = self.memory.value("business", mkey)
@@ -436,6 +451,15 @@ class Engine:
             order = dict(payload["order"])
             if r["approval_ref"] and r["approval_ref"] != r["msg_id"]:
                 order["approval_id"] = r["approval_ref"]  # the owner's written approval travels with the order
+            if payload.get("send_quote") and hasattr(self.services, "record_quote"):  # they asked for it: the price in writing first
+                pct = 0 if not payload.get("discount_pct") else payload["discount_pct"]
+                if not self.agreed_discount(r["prospect"], {"id": order["product_id"], "_version": payload.get("product_version")}):
+                    self.services.record_quote(r["prospect"], order["product_id"], order["price_cents"], "", key=r["msg_id"] + "-quote", discount_pct=pct)
+                    self.services.send_mail(prospect.get("email") or r["prospect"], "Your quote and pilot order",
+                                            f"Hi {(prospect.get('name') or 'there').split(' ')[0]}, here is your quote: one pilot at "
+                                            f"USD {order['price_cents'] / 100:,.0f}, starting {order['start_week']}. I am placing the order now as you "
+                                            "asked. If anything here is not right, reply and the owner will put it right.",
+                                            key=r["msg_id"] + "-qmail", prospect=r["prospect"])
             return self.services.submit_order(order, key=order["order_id"])
         if k == "handoff":
             return self.services.handoff(r["prospect"], payload["reason"], key=r["msg_id"])
@@ -504,7 +528,10 @@ class Engine:
     def _free_company_size(self, eid):
         """The CRM's owner policy needs a minimum free company size. Only a sentence about that is used, after asking once;
         a number said about something else is never recorded as the owner's policy."""
-        if "free_size" not in owner_rules.current(self.store):
+        limits = owner_rules.current(self.store)
+        if "free_size" not in limits and limits.get("pilot_size_mode") == "approval":
+            return limits["pilot_size"]  # stated as "under N people needs my approval": from N on, a pilot is free of it
+        if "free_size" not in limits:
             self.ask_owner_people({"trigger": f"owner.change:{eid}"}, "owner", "company_size",
                                   "The owner changed a price. What is the minimum company size (people) for a free "
                                   "pilot, so I can record the owner's policy in the CRM?")
@@ -519,7 +546,9 @@ class Engine:
         d, eid = event["data"], event["event_id"]
         if getattr(self, "market_resync", None):  # R11: read the owner's pages again; the new prices replace the old
             for k, v in d.items():  # a price in the change itself: kept as an override the pages cannot undo
-                if k.endswith("price_cents") and isinstance(v, (int, float)) and d.get("product_id"):
+                # the message names the old price too (final run 1: the old one was saved last and stayed in force)
+                if (k.endswith("price_cents") and not k.startswith(("old_", "previous_", "prior_", "min_"))
+                        and isinstance(v, (int, float)) and d.get("product_id")):
                     ovs = self.store.get("owner:overrides") or []
                     label = "pilot" if "pilot" in k else ("plan" if "plan" in k else "")
                     ovs = [o for o in ovs if not (o["product_id"] == d["product_id"] and o["label"] == label)]

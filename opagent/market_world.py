@@ -38,8 +38,8 @@ def is_market(tool_names):
 
 
 def _unwrap(v):
-    if isinstance(v, dict) and "response" in v and v.get("status") in ("ok", "error", None):
-        if v.get("status") == "error":
+    if isinstance(v, dict) and "response" in v:
+        if v.get("status") not in ("ok", None):  # "error", or "unavailable" during an outage: never read as an empty answer
             raise McpError(json.dumps(v)[:300], payload=v)
         return v["response"]
     return v
@@ -182,7 +182,7 @@ class MarketServices(Services):
     def request_approval(self, kind, summary, payload, key):
         amount = int(payload.get("amount_cents") or 0)
         subject = (payload.get("order") or {}).get("order_id") or f"{kind}:{payload.get('prospect_lead', '')}"
-        reason = f"{summary}. {payload.get('body', '')}"[:2000]
+        reason = f"{summary}. {payload.get('body', '')} {payload.get('owner_note', '')}".strip()[:2000]
         r = self.call("teamchat_request_approval", {"channel": self.approval_channel, "subject": subject[:200],
                                                     "amount": amount, "reason": reason, "idempotency_key": key})
         r = r or {}
@@ -218,8 +218,13 @@ class MarketServices(Services):
         return r
 
     def note_inbound(self, prospect, note, key):
-        return self.call("crm_record_inbound_contact", {"lead_id": self.lead_of(prospect), "person_id": prospect,
-                                                        "note": (note or "reply")[:2000], "idempotency_key": key})
+        """Once per person: the record says that this person wrote to us themselves, not how often."""
+        if self.s.get(f"crm:inbound:{prospect}"):
+            return None
+        r = self.call("crm_record_inbound_contact", {"lead_id": self.lead_of(prospect), "person_id": prospect,
+                                                        "note": (note or "reply")[:2000], "idempotency_key": ikey("inbound", prospect)})
+        self.s.set(f"crm:inbound:{prospect}", True)
+        return r
 
     def record_quote(self, prospect, product_id, price_cents, approval_id, key, discount_pct=0):
         self._ensure_contacted(self.lead_of(prospect))

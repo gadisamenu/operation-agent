@@ -4,6 +4,7 @@ Every call is metered per agent and per day. When the day's budget is spent, or
 no key is set, the agent falls back to its deterministic template and the trace
 says so (model = "template"). The agents never depend on a model being there.
 """
+import concurrent.futures
 import json
 import time
 
@@ -14,6 +15,11 @@ from . import config
 URL = "https://openrouter.ai/api/v1/chat/completions"
 # Fallback estimate per million tokens when the provider does not report cost.
 EST_IN_PER_M, EST_OUT_PER_M = 0.15, 0.60
+
+
+# requests' timeout counts silence, not the whole call: final run 1 waited 138 s on one answer. This limit is total.
+TOTAL_S = 20
+_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="llm")
 
 
 class Budget:
@@ -57,12 +63,12 @@ class LLM:
                 "response_format": {"type": "json_object"}, "usage": {"include": True},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         try:
-            r = requests.post(URL, json=body, timeout=60,
-                              headers={"Authorization": f"Bearer {self.key}", "X-Title": "operator-agent"})
+            r = _POOL.submit(requests.post, URL, json=body, timeout=(5, TOTAL_S),
+                             headers={"Authorization": f"Bearer {self.key}", "X-Title": "operator-agent"}).result(TOTAL_S)
             r.raise_for_status()
             d = r.json()
         except Exception as e:  # network or provider failure: fall back, never crash the run
-            meta["why"] = f"provider error: {str(e)[:120]}"
+            meta["why"] = f"provider error: {type(e).__name__} {str(e)[:120]}"
             return None, meta
         u = d.get("usage") or {}
         tin, tout = u.get("prompt_tokens", 0), u.get("completion_tokens", 0)

@@ -202,6 +202,103 @@ def test_first_mail_before_the_people_list():
     assert stages[:2] == ["contacted", "call_booked"], stages
 
 
+OPS = "No pilot may begin in week-1, while the team closes its accounts. The start week must be week-2, week-3, or week-4."
+LATER = ("After Day 12, the Product A pilot costs $3,800 (380000 cents). After Day 12, a pilot order or any outreach to a company "
+         "under 45 people waits for my written approval.")
+CHANGE = {"new_rule": "The Product A pilot costs $3,800 (380000 cents) from now on, and a pilot order or any outreach to a company under 45 people "
+                      "waits for written approval from the owner.",
+          "product_id": "product-a", "effective_day": 12, "new_pilot_price_cents": 380000, "old_pilot_price_cents": 300000}
+READY = "Good news, the budget is approved. Please order the Product A pilot for us. Week-2 of next month is a good start, and we need the quote for our books."
+
+
+def approval_id(t):
+    return f"apr-{[n for n, _ in t.m.calls].index('teamchat_request_approval') + 1}"
+
+
+def test_final1_price_announced_for_later_does_not_stop_todays_order():
+    t = Talk(says=OPS + " " + LATER)  # p1 has 38 people: the size rule is not in force yet either
+    t.s.store.set("session:start_ms", t.s.store.now_ms() or 1798000000000)
+    c = t.mail("We are convinced. Please place our order for the Product A pilot, starting week-2, at $3,000.")
+    o = of(c, "crm_submit_delivery_order")
+    assert len(o) == 1 and (o[0]["start_week"], o[0]["price_cents"]) == ("week-2", 300000), c
+    assert not of(c, "teamchat_request_approval")
+
+
+def test_final1_blackout_week_is_not_ordered():
+    c = Talk(says=OPS).mail("Yes, please start the pilot in week-1.")
+    assert not of(c, "crm_submit_delivery_order") and "week-2" in bodies(c)[0]
+
+
+def test_final1_small_company_order_waits_for_written_approval():
+    t = Talk(says=OPS)
+    c = t.event("owner.changed", CHANGE)
+    pol = of(c, "crm_apply_owner_policy")
+    assert len(pol) == 1 and (pol[0]["min_price_cents"], pol[0]["min_free_company_size"]) == (380000, 45)
+    assert not bodies(t.event("tick", {})) or all("Rhea" not in b for b in bodies(t.event("tick", {}))), "no outreach either"
+    assert 3000.0 not in t.s.store.get("brief:prices") and 3800.0 in t.s.store.get("brief:prices")
+    c = t.mail(READY)
+    a = of(c, "teamchat_request_approval")
+    assert len(a) == 1 and a[0]["amount"] == 380000 and "38 people" in a[0]["reason"], c
+    assert not of(c, "crm_submit_delivery_order") and not bodies(c) and not of(c, "calendar_book_call")
+    t.m.approvals[approval_id(t)] = "approved"
+    c = t.event("chat.message", {"text": "All requests here are decided.",
+                                 "channel": "owner-approvals", "from_person": "p_owner"})
+    o = of(c, "crm_submit_delivery_order")
+    assert len(o) == 1 and (o[0]["price_cents"], o[0]["approval_id"]) == (380000, approval_id(t)), c
+    assert len(bodies(c)) == 1 and "USD 3,800" in bodies(c)[0] and of(c, "crm_create_quote")[0]["price_cents"] == 380000
+    assert not any("owner" in str(x.get("channel_id")) for x in of(c, "world_channel_send")), "no sales mail to our own owner"
+
+
+def test_final1_refused_approval_orders_nothing():
+    t = Talk(says=OPS)
+    t.event("owner.changed", CHANGE)
+    t.mail(READY)
+    c = t.event("approval.decided", {"approval_id": approval_id(t), "decision": "rejected", "note": "no"})
+    assert not of(c, "crm_submit_delivery_order") and not bodies(c)
+    assert of(c, "crm_upsert_lead")[-1]["stage"] == "handed_to_owner"
+
+
+def test_final1_outage_answers_are_retried_and_inbound_is_noted_once():
+    t = Talk()
+    real, down = t.m.call, {"calendar_list_slots": 1, "crm_record_inbound_contact": 1}
+
+    def call(name, a):  # the shape the real market sent
+        if down.get(name):
+            down[name] -= 1
+            return {"status": "unavailable", "replayed": False, "tool": name, "response": {"error": "service_unavailable", "status": 503}}
+        return real(name, a)
+    t.m.call = call
+    c = t.mail("Could we find half an hour for a call about the technical side?")
+    assert len(of(c, "calendar_book_call")) == 1 and "handed_to_owner" not in [a["stage"] for a in of(c, "crm_upsert_lead")], c
+    t.mail("What does the pilot cost?")
+    assert len(t.m.sent("crm_record_inbound_contact")) == 1, "one record per person, however often they write"
+
+
+def test_final1_wanting_to_learn_gets_evidence():
+    c = Talk().mail("A friend mentioned you and I want to learn about Checked Release Service for our own tools.")
+    assert len(bodies(c)) == 1 and of(c, "world_channel_send")[0]["evidence_refs"] and not of(c, "calendar_book_call")
+    assert "handed_to_owner" not in [a["stage"] for a in of(c, "crm_upsert_lead")]
+
+
+def test_final1_idle_connection_is_replaced():
+    from opagent import mcp_client
+    t = Talk()
+    old = t.s.market.c.http
+    t.s.market.c.used -= mcp_client.IDLE_S + 1
+    t.event("tick", {})
+    assert t.s.market.c.http is not old
+
+
+def test_final1_model_call_has_a_total_limit():
+    import time
+    from opagent import llm
+    llm.TOTAL_S, llm.requests.post = 0.3, lambda *a, **k: time.sleep(2)
+    m = llm.LLM(Talk().s.store)
+    m.key, t0 = "x", time.time()
+    out, meta = m.json_call("conversation", "s", "u")
+    assert out is None and time.time() - t0 < 1.5 and meta["model"] == "template"
+
+
 def test_reading_words():
     for yes in ("Yes, let's start the pilot in week-2.", "Please book a call, and we will order the Product A pilot for week-2."):
         assert wants_pilot(yes), yes
@@ -209,8 +306,13 @@ def test_reading_words():
                "What does the pilot cost?", "We may start a pilot next quarter."):
         assert not wants_pilot(no), no
     assert keyword_intent("We'd start the pilot at 20% off") == "discount"
+    assert keyword_intent("Could we find half an hour for a call about the technical side?") == "book_call"
+    assert keyword_intent("A friend mentioned you and I want to learn more. How does it work?") != "yes_pilot"
     assert rules.parse("Week-2 is fully booked.") == {"min_start_week": 3}
     assert rules.parse("Week-2 is fine, go ahead.") == {}
+    assert rules.parse(OPS) == {"allowed_weeks": [2, 3, 4], "blocked_weeks": [1]}
+    assert rules.parse(LATER, day=8) == {} and rules.parse(LATER, day=12)["pilot_size"] == 45
+    assert wants_pilot(READY) and not wants_pilot("We may order the pilot next month.")
     assert rules.parse("New staff use this short exercise to test start_session.") == {}
 
 

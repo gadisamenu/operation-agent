@@ -48,10 +48,37 @@ def min_week(s):
     return int(m.group(1)) + 1 if m else None
 
 
-def parse(text):
-    """{min_start_week, pilot_size, pilot_size_mode, discount_max_pct, discount_min_size, free_size}: what the text states."""
+def barred_weeks(s):
+    """(allowed, blocked) start weeks a sentence lists: "must be week-2, week-3, or week-4", "cannot start in week-1"."""
+    m = re.search(r"\b(?:must be|only)\b(?:\s+\w+){0,3}?\s+(" + WEEK + r"(?:\s*(?:,|/|or|and)+\s*(?:or\s+|and\s+)?" + WEEK + r")+)", s, re.I)
+    if m:
+        return sorted({int(n) for n in re.findall(WEEK, m.group(1), re.I)}), []
+    if re.search(r"\b(?:cannot|can't|can not|never|must not|no pilots?|blackout)\b", s, re.I):
+        weeks = {int(n) for n in re.findall(WEEK, s, re.I)} or ({4} if re.search(r"\blast week\b", s, re.I) else set())
+        return [], sorted(weeks)
+    return [], []
+
+
+def in_force(s, day):
+    """A sentence that begins on a day ("After Day 12, ...") says nothing before it. An unknown day counts as in force."""
+    m = re.search(r"\b(?:after|effective|from|as of|starting)\s+(?:on\s+)?day\s+(\d+)", s, re.I)
+    return not m or day is None or day >= int(m.group(1))
+
+
+def nearest_week(asked, limits):
+    """The allowed start week nearest to the one asked for, or None when no rule leaves one."""
+    low = limits.get("min_start_week") or 1
+    pool = limits.get("allowed_weeks") or range(1, max(low, asked) + 5)
+    ok = [w for w in pool if w >= low and w not in limits.get("blocked_weeks", [])]
+    return min(ok, key=lambda w: (abs(w - asked), w)) if ok else None
+
+
+def parse(text, day=None):
+    """{min_start_week, allowed_weeks, blocked_weeks, outreach_size, pilot_size, pilot_size_mode, discount_max_pct, discount_min_size, free_size}: what the text states."""
     out = {}
     for s in sentences(text):
+        if not in_force(s, day):
+            continue
         low = s.lower()
         size = min_size(s)
         if "discount" in low or "% off" in low:
@@ -71,9 +98,17 @@ def parse(text):
             w = min_week(s)
             if w is not None:
                 out["min_start_week"] = w
+            else:
+                allowed, blocked = barred_weeks(s)
+                if allowed:
+                    out["allowed_weeks"] = allowed
+                if blocked:
+                    out["blocked_weeks"] = blocked
             if size is not None:
                 out["pilot_size"] = size
                 out["pilot_size_mode"] = "approval" if re.search(r"\bapprov|\bsign-?off|\bask me\b", low) else "refuse"
+                if re.search(r"\boutreach\b", low):
+                    out["outreach_size"] = size
     return out
 
 
@@ -98,9 +133,11 @@ def current(store):
     """Every limit in force: what the owner's people said and the owner's changes, the newest statement winning."""
     rows = store.q("SELECT key, value FROM memory WHERE scope='business' AND replaced_by IS NULL AND forgotten_ms IS NULL "
                    "AND (key LIKE 'rule:%' OR key LIKE 'change:%') ORDER BY at_ms, rowid")
+    start, now = store.get("session:start_ms"), store.now_ms()
+    day = max(0, (now - start) // 86_400_000) if start is not None else None
     out = {}
     for r in rows:
-        out.update(parse(_text(r["value"])))
+        out.update(parse(_text(r["value"]), day))
     return out
 
 
@@ -114,6 +151,8 @@ def pilot_problem(limits, company_size, start_week):
     w = week_no(start_week)
     if limits.get("min_start_week") and w is not None and w < limits["min_start_week"]:
         return f"owner rule: pilots start from week-{limits['min_start_week']}, not {start_week}", False
+    if w is not None and (w in limits.get("blocked_weeks", []) or (limits.get("allowed_weeks") and w not in limits["allowed_weeks"])):
+        return f"owner rule: no pilot starts in {start_week}", False
     n = limits.get("pilot_size")
     if n:
         if company_size is None:

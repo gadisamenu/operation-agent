@@ -5,8 +5,12 @@ market world's service doors during a session.
 """
 import json
 import threading
+import time
 
 import requests
+
+
+IDLE_S = 20  # an idle connection may be dead without a sign (final run 1: a stop was answered 19 s late on one)
 
 
 class McpError(Exception):
@@ -20,7 +24,7 @@ class McpClient:
         self.url, self.token, self.timeout_s, self.name = url, token, timeout_s, name
         self.sid, self.ready, self._id = None, False, 0
         self.lock = threading.Lock()
-        self.http = requests.Session()
+        self.http, self.used = requests.Session(), time.time()
 
     def _next(self):
         with self.lock:
@@ -34,8 +38,12 @@ class McpClient:
             h["authorization"] = f"Bearer {self.token}"
         if self.sid:
             h["mcp-session-id"] = self.sid
+        if time.time() - self.used > IDLE_S:
+            self.http = requests.Session()  # a fresh connection; calls in flight keep the old one
+        self.used = time.time()
         try:
-            r = self.http.post(self.url, json=body, headers=h, timeout=timeout_s or self.timeout_s)
+            r = self.http.post(self.url, json=body, headers=h, timeout=(5, timeout_s or self.timeout_s))
+            self.used = time.time()
         except requests.RequestException as e:
             self.reset()
             raise McpError(str(e), transient=True)
@@ -74,6 +82,15 @@ class McpClient:
         except McpError:
             pass
         self.ready = True
+
+    def ping(self):
+        """Open the connection and the MCP session if needed, and keep both in use."""
+        self.init()
+        try:
+            self._post({"jsonrpc": "2.0", "id": self._next(), "method": "ping"})
+        except McpError as e:
+            if e.transient:
+                raise
 
     def tools(self):
         self.init()

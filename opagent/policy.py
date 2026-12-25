@@ -54,6 +54,7 @@ def asks_to_stop(text):
 class Policy:
     def __init__(self, store, registry):
         self.s, self.r = store, registry
+        self.size_of = lambda pid: None  # set by the engine: a prospect's company size
 
     def owner(self):
         return self.r.get("owner") or {}
@@ -116,6 +117,10 @@ class Policy:
             if c.get("evidence_id") not in ev_ids:
                 problems.append(f"claim without evidence: {c.get('text', '')[:80]}")
         if kind in ("first_touch", "followup"):
+            least, size = owner_rules.current(self.s).get("outreach_size"), self.size_of(prospect.get("prospect"))
+            if least and size is not None and size < least:
+                problems.append(f"never: no outreach to a company under {least} people without the owner's written approval")
+                return "never", problems
             max_touches = int(rules.get("max_touches", 3))
             if int(prospect.get("touches") or 0) >= max_touches:
                 problems.append(f"never: already {max_touches} touches without a reply")

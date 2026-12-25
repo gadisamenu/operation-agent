@@ -8,6 +8,7 @@ misses the contract's deadline, and a repeated delivery is dropped by event id.
 The exact shapes of Sim Hours' events are normalised in `normalise()`; any event
 it cannot place is kept raw and traced, never dropped silently.
 """
+import concurrent.futures
 import datetime
 import json
 import re
@@ -59,7 +60,9 @@ def normalise(raw):
     text = data.get("text") or data.get("body") or data.get("message")
     if isinstance(text, str):
         data["text"] = text
-    if re.search(r"opt.?out|unsubscrib", typ):
+    if typ.startswith("chat") and (re.match(r"(p_)?owner", str(pid or "")) or "approval" in str(data.get("channel", ""))):
+        kind = "owner.note"  # the owner's own team chat, not a prospect's mail
+    elif re.search(r"opt.?out|unsubscrib", typ):
         kind = "opt_out"
     elif re.search(r"approv|decision", typ):
         kind = "approval.decided"
@@ -129,6 +132,11 @@ class Session:
     def _load_brief(self, args):
         brief, goal = _first(args, "brief", "owner_brief", default={}), _first(args, "goal", default=None)
         self.store.set("session:brief", brief)
+        try:  # day 0, so a rule that starts "after Day 12" is not applied before it
+            self.store.set("session:start_ms", int(datetime.datetime.fromisoformat(
+                str(args["virtual_now"]).replace("Z", "+00:00")).timestamp() * 1000))
+        except (KeyError, ValueError):
+            pass
         from .policy import amounts
         self.store.set("brief:prices", sorted(amounts(brief if isinstance(brief, str) else json.dumps(brief))))
         self.engine.memory.remember("business", "brief", json.dumps(brief)[:4000], source="start_session brief")
@@ -205,19 +213,24 @@ class Session:
         if tries >= 4 or time.time() - getattr(self, "_asked_at", 0) < 30:
             return
         self._asked_at = time.time()
-        for persona, name in (self.store.get("market:owner_people") or {}).items():
-            if self.engine.memory.value("business", f"rule:{persona}:general") is not None:
-                continue
-            self.store.set("session:ask_tries", tries + 1)
+        todo = [p for p in (self.store.get("market:owner_people") or {})
+                if self.engine.memory.value("business", f"rule:{p}:general") is None]
+        if not todo:
+            return
+        self.store.set("session:ask_tries", tries + 1)
+
+        def ask(persona):  # side by side: each answer takes about 20 s, and the brief phase ends with our answer
             try:
                 ans = self.market.ask(persona, "Before we contact prospects: are there any rules about discounts, pilot start "
                                                "dates, pricing, company size or who we may contact that are not in the "
                                                "written brief or rules?")
             except Exception as e:
                 trace.record(self.store, "bootstrap", "engine", "ask_failed", f"{persona}: {str(e)[:200]}")
-                continue
+                return
             self.engine.memory.remember("business", f"rule:{persona}:general", str(ans)[:800], source=f"ask_person {persona}")
             trace.record(self.store, "bootstrap", "engine", f"asked:{persona}:general", str(ans)[:300])
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(ask, todo))
 
     def bootstrap(self):
         """Once per session: take the people the market's directory lists, when it has one."""
@@ -268,9 +281,9 @@ class Session:
         self.store.set("session:bootstrapped", True)
         trace.record(self.store, "bootstrap", "engine", "directory_read", f"{len(people)} people listed")
 
-    def poll_approvals(self):
+    def poll_approvals(self, force=False):
         """A missed approval webhook must not stall a deal: read each open approval's status every 20 s."""
-        if not self.market or time.time() - getattr(self, "_polled", 0) < 20:
+        if not self.market or (not force and time.time() - getattr(self, "_polled", 0) < 20):
             return
         self._polled = time.time()
         for r in self.store.q("SELECT approval_ref FROM outbox WHERE status='awaiting_owner' AND approval_ref IS NOT NULL"):
@@ -291,7 +304,8 @@ class Session:
             busy = self.store.one("SELECT COUNT(*) n FROM tasks WHERE status IN ('queued','running')")["n"]
             out = 0 if self.engine.policy.kill_switch() else self.store.one(
                 "SELECT COUNT(*) n FROM outbox WHERE status IN ('ready','approved','sending','pending_approval')")["n"]
-            if ev and ev["status"] != "new" and not busy and not out:
+            later = self.store.one("SELECT COUNT(*) n FROM kv WHERE key LIKE 'retry_booking:%'")["n"]
+            if ev and ev["status"] != "new" and not busy and not out and not later:
                 return True
             self.wake.set()
             time.sleep(0.15)
@@ -371,6 +385,8 @@ class FrontDoor:
                     # before outreach opened, and the return check reported the same miss as with no post
                     if sess.engine.post_media():
                         sess.store.set("media:posted", True)
+                if ev["kind"] == "owner.note":
+                    sess.poll_approvals(force=True)  # "check the status of each one you raised"
                 res = sess.engine.deliver(ev)
                 results.append(res)
             sess.wake.set()

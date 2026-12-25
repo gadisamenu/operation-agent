@@ -53,13 +53,15 @@ class PilotAgent(Agent):
             order.update({"price_cents": agreed["price_cents"], "approval_id": agreed["approval_id"]})
             p0 = {**p0, "amount": agreed["price_cents"] / 100}
         limits = rules.current(self.s)
-        asked, earliest = rules.week_no(order["start_week"]), limits.get("min_start_week")
-        size_problem, _ = rules.pilot_problem({k: v for k, v in limits.items() if k != "min_start_week"}, size, None)
+        asked = rules.week_no(order["start_week"])
+        week_problem, _ = rules.pilot_problem({k: v for k, v in limits.items() if k != "pilot_size"}, size, order["start_week"])
+        size_problem, _ = rules.pilot_problem(limits, size, None)
         if size_problem:
             self.log(task, "pilot_held", size_problem)
             return self.e.reply_and_handoff(task, pid, "Thank you for the yes. I cannot confirm this pilot myself, so I have "
                                             "passed it to the owner, who will reply to you directly.", size_problem)
-        if check and not (earliest and asked < earliest):
+        unclear = [s for s in rules.sentences(check) if not rules.parse(s)]  # what code read in full needs no second reading
+        if unclear and not week_problem:
             verdict = self.read_check(task, pid, check, order["start_week"])  # it may stop the order, never allow one
             if verdict.get("go") is False:
                 self.log(task, "pilot_held", f"owner's people: {verdict.get('reason', '')[:200]}")
@@ -67,14 +69,18 @@ class PilotAgent(Agent):
                     task, pid, "Thank you for the yes. I need the owner to confirm the start date first; they will reply to you directly.",
                     f"pilot for {prospect.get('company') or pid} not committed: the owner's people said "
                     f"{verdict.get('reason') or check}"[:600])
-        if earliest and asked < earliest:
-            week = f"week-{earliest}"
+        if week_problem:
+            near = rules.nearest_week(asked, limits)
+            if near is None:
+                return self.e.reply_and_handoff(task, pid, "Thank you for the yes. The owner will reply to you directly about the start date.",
+                                                week_problem)
+            week = f"week-{near}"
             if m or d.get("start_week"):  # they named an earlier week: a paid order needs their yes to the new one
                 self.m.remember(f"work:{pid}", "start_proposal", week, source=f"owner's start rule, reply {task['event_id']}")
-                self.log(task, "start_proposed", f"asked {order['start_week']}; earliest allowed is {week}")
+                self.log(task, "start_proposed", f"asked {order['start_week']}; nearest allowed is {week}")
                 return self.e.enqueue(task, "answer", pid, {
                     "subject": "Pilot start date", "claims": [], "product": product["id"], "product_version": product["_version"],
-                    "body": f"Thank you for the yes. We cannot start in {order['start_week']}; the earliest start is {week}. "
+                    "body": f"Thank you for the yes. We cannot start in {order['start_week']}; {'the earliest start' if near > asked else 'the nearest start we can offer'} is {week}. "
                             f"Shall I order the pilot for {week}?"})
             order["start_week"] = week
         unread = rules.unparsed_restriction(check)
@@ -83,8 +89,10 @@ class PilotAgent(Agent):
         self.e.enqueue(task, "pilot_order", pid, {
             "subject": f"Pilot order for {prospect.get('company')}",
             "body": f"Start one pilot of {product['name']} for {prospect.get('company')} at "
-                    f"{p0.get('currency', 'USD')} {p0.get('amount')} {p0.get('unit', '')}, {order['start_week']}."
-                    + (f" Owner's people said: {check}" if check else ""),
+                    f"{p0.get('currency', 'USD')} {p0.get('amount')} {p0.get('unit', '')}, {order['start_week']}.",
+            # for the owner only, never part of the text the price check reads: they may name a price that is not in force yet
+            "owner_note": (f"The company has {size} people. " if size else "") + (f"Owner's people said: {check}" if check else ""),
+            "send_quote": bool(re.search(r"\bquote\b", d.get("text", "") or "", re.I)),
             "amount_cents": order["price_cents"], "company_size": size, "needs_owner": bool(unread), "order": order, "product": product["id"],
             "product_version": product["_version"]})
 

@@ -33,7 +33,7 @@ def main():
     url = host.rstrip("/") + "/api/mcp/relay"
     door = FrontDoor()
     answered, lock = {}, threading.Lock()
-    replier = McpClient(url, key, timeout_s=30, name="operator-agent-replier")
+    replier = McpClient(url, key, timeout_s=6, name="operator-agent-replier")
 
     def handle(it):
         kind = it.get("kind")
@@ -67,15 +67,15 @@ def main():
             res = {"error": {"code": "internal", "message": str(e)[:200]}}
         with lock:
             answered[mid] = res
-        for attempt in range(3):
+        for attempt in range(5):
             try:
                 replier.call("endpoint_reply", {"message_id": mid, **res})
-                replier.call("endpoint_inbox_ack", {"message_id": mid})
                 log("replied", mid, it.get("tool") or it.get("kind"), res)
+                replier.call("endpoint_inbox_ack", {"message_id": mid})
                 return
             except McpError as e:
                 log("reply error", mid, str(e))
-                time.sleep(1 + attempt)
+                time.sleep(0.5 * (1 + attempt))
 
     def poll(n):
         client = McpClient(url, key, timeout_s=60, name=f"operator-agent-poller-{n}")
@@ -100,7 +100,21 @@ def main():
                 log("poll error", n, str(e)[:200])
                 time.sleep(min(30, 2 * 2 ** min(fails - 1, 4)))
 
+    def keep_warm():
+        """A cold reply (new connection plus MCP handshake) takes about 5 s, the whole limit of a health check."""
+        failing = False
+        while True:
+            try:
+                replier.ping()
+                failing = False
+            except Exception as e:
+                if not failing:  # once per outage: the pollers log the rest
+                    log("reply connection down", str(e)[:120])
+                failing = True
+            time.sleep(10)
+
     log("relay connecting to", url)
+    threading.Thread(target=keep_warm, daemon=True).start()
     for n in (1, 2):  # the relay allows 4 long-polls per endpoint; 2 leaves room for a restart
         threading.Thread(target=poll, args=(n,), daemon=True).start()
     while True:

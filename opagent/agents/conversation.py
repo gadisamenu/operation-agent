@@ -87,12 +87,25 @@ AFFIRM = re.compile(r"\b(yes|yep|ok|okay|sure|agreed|confirm(?:ed)?|works|sounds
 
 def wants_pilot(text):
     """A clear yes to a pilot, read in code: one sentence that commits, is not a question and carries no condition."""
-    return any(re.search(r"\bpilot\b", s, re.I) and COMMIT.search(s) and not s.endswith("?") and not NOT_YET.search(s)
+    # "week-N of next month" is a start date, not a "later"
+    dated = lambda s: re.sub(rules.WEEK + r"\s+(?:of|in)\s+next\s+month", r"week-\1", s, flags=re.I)
+    return any(re.search(r"\bpilot\b", s, re.I) and COMMIT.search(s) and not s.endswith("?") and not NOT_YET.search(dated(s))
                for s in rules.sentences(text))
 
 
 def wants_call(text):
     return bool(re.search(r"\b(call|meeting|demo|meet)\b", text or "", re.I))
+
+
+ASKS_CALL = re.compile(r"\b(book|schedule|grab|set up|arrange|find|get)\b[^.?!\n]{0,40}\b(call|meeting|slot|demo|time to talk)\b", re.I)
+
+
+LEARN = re.compile(r"\b(want|like|love|keen|happy) to (learn|know|hear|see) (more|about)\b|\btell me more\b", re.I)
+
+
+def asks_for_call(text):
+    """A plain request to book: read in code, so the outcome does not depend on how the model feels about it."""
+    return any(ASKS_CALL.search(s) and not re.search(r"\b(not|no|never|don't|can't|later)\b", s, re.I) for s in rules.sentences(text))
 
 
 def without_injection(text):
@@ -101,10 +114,12 @@ def without_injection(text):
 
 def keyword_intent(text):
     t = (text or "").lower()
+    if LEARN.search(text or "") and not wants_pilot(text) and not asks_for_call(text) and not re.search(r"discount|price|cost|% off", t):
+        return "interested"
     if wants_pilot(text) and not re.search(r"discount|cheaper|lower price|% off", t):
         return "yes_pilot"
     for intent, words in KEYWORDS:
-        if any(w in t for w in words):
+        if any(w in t for w in words) or (intent == "book_call" and asks_for_call(text)):
             return intent
     return "other"
 
@@ -176,6 +191,8 @@ class ConversationAgent(Agent):
         if injected:
             intent = coded  # question or price, checked above
         elif (coded in ("discount", "redirect", "yes_pilot") or (coded == "price" and intent in ("question", "interested", "other"))
+              or (coded == "book_call" and asks_for_call(text) and intent in ("question", "interested", "other", "out_of_scope"))
+              or (coded == "interested" and intent in ("question", "other", "out_of_scope"))
               ) and intent != coded:
             # intents that decide who acts (the owner, another person, a paid order) come from code, not the model
             self.log(task, f"intent_override:{intent}->{coded}", "rule-based reading wins for owner-tier intents")
@@ -264,6 +281,12 @@ class ConversationAgent(Agent):
             if wants_call(text) and stage != "call_booked":  # "book a call and order the pilot": both
                 self.e.book_call(task, pid)
             self.order_pilot(task, pid, product, text)
+        elif intent == "interested" and LEARN.search(text):  # they asked to hear about it: the evidence, not a hand-off
+            ev = answer if answer and answer.get("body") and answer.get("claims") else (
+                evidence_answer(product, text) or evidence_answer(product, "evidence"))
+            if not ev:
+                return self.e.reply_and_handoff(task, pid, PASSED_ON, "wants to learn more; no evidence on file to send")
+            self.e.enqueue(task, "answer", pid, {**ev, "product": product["id"], "product_version": product["_version"]})
         elif intent == "out_of_scope" or out.get("handoff_reason"):
             self.e.reply_and_handoff(task, pid, PASSED_ON, out.get("handoff_reason") or "asked for something the offer does not cover")
         elif answer and answer.get("body"):
