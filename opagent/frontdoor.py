@@ -122,6 +122,7 @@ class Session:
         if not resumed:
             self._load_brief(args)
         self.wake = threading.Event()
+        self.boot_lock = threading.Lock()
         self.alive = True
         threading.Thread(target=self._worker, daemon=True).start()
 
@@ -182,7 +183,11 @@ class Session:
                      "fits": {"keywords": [w for w in pr["pitch"].lower().replace("(", " ").split() if len(w) > 5][:12]},
                      "delivery": {"channel": "crm_submit_delivery_order", "order_kind": "new_product", "contract": "Factory contract v1"}}
             reg.put("product", entry, source=f"{why}: policy_read owner brief")
-        reg.update("owner", None, {"rules_text": rules or [brief[:1500]]}, source=f"{why}: policy_read written rules")
+        # In this market the owner decides exceptions only (seen in practice run 2). A quote or a pilot at a price in force goes alone, after
+        # code checks the price against the prices in force; a discount or any other price is still the owner's.
+        reg.update("owner", None, {"rules_text": rules or [brief[:1500]],
+                                   "tiers": {"quote": "alone", "pilot_order": "alone", "discount": "owner"}},
+                   source=f"{why}: policy_read written rules; owner decides exceptions only")
         mem.remember("business", "brief", brief[:3000], source=f"policy_read ({why})")
         old = set(self.store.get("brief:prices") or [])
         new = {float(x["amount"]) for pr in products for x in pr["prices"]} or set(amounts(brief))
@@ -196,9 +201,14 @@ class Session:
 
     def ask_hidden_rules(self):
         """The owner's people know rules the brief leaves out: ask each once, and keep what they say."""
+        tries = self.store.get("session:ask_tries") or 0
+        if tries >= 4 or time.time() - getattr(self, "_asked_at", 0) < 30:
+            return
+        self._asked_at = time.time()
         for persona, name in (self.store.get("market:owner_people") or {}).items():
             if self.engine.memory.value("business", f"rule:{persona}:general") is not None:
                 continue
+            self.store.set("session:ask_tries", tries + 1)
             try:
                 ans = self.market.ask(persona, "Before we contact prospects: are there any rules about discounts, pilot start "
                                                "dates, pricing, company size or who we may contact that are not in the "
@@ -272,13 +282,33 @@ class Session:
                 self.engine.deliver({"event_id": f"poll:{r['approval_ref']}:{st}", "kind": "approval.decided", "virtual_ms": None,
                                      "data": {"approval_id": r["approval_ref"], "decision": st, "note": "read from teamchat_get_approval"}})
 
+    def settle(self, event_id, deadline_ms):
+        """Wait until this event is handled and its work sent, within the item's deadline: the market moves on as
+        soon as we answer, so what we do for an event must land before the answer."""
+        end = min(time.time() + 40, (deadline_ms / 1000 - 6) if deadline_ms else time.time() + 25)
+        while time.time() < end:
+            ev = self.store.one("SELECT status FROM events WHERE event_id=?", event_id)
+            busy = self.store.one("SELECT COUNT(*) n FROM tasks WHERE status IN ('queued','running')")["n"]
+            out = 0 if self.engine.policy.kill_switch() else self.store.one(
+                "SELECT COUNT(*) n FROM outbox WHERE status IN ('ready','approved','sending','pending_approval')")["n"]
+            if ev and ev["status"] != "new" and not busy and not out:
+                return True
+            self.wake.set()
+            time.sleep(0.15)
+        return False
+
     def _worker(self):
         while self.alive:
             self.wake.wait(5)
             self.wake.clear()
             try:
-                if self.id not in ("unassigned",):
-                    self.bootstrap()
+                if self.id not in ("unassigned",) and self.boot_lock.acquire(blocking=False):
+                    try:
+                        self.bootstrap()
+                    finally:
+                        self.boot_lock.release()
+                    if self.market and self.store.get("session:bootstrapped"):
+                        self.ask_hidden_rules()  # retried on later passes if the person did not answer
                     self.poll_approvals()
                 self.engine.process()
             except Exception as e:
@@ -312,6 +342,17 @@ class FrontDoor:
                 if sid not in self.sessions:  # a repeated start_session returns the same session
                     self.sessions[sid] = Session(sid, args)
                 self.latest = sid
+            sess = self.sessions[sid]
+            dl = args.get("_deadline_ms")
+            budget = max(1.0, min(50.0, (dl / 1000 - time.time() - 6) if dl else 22.0))
+
+            def boot():  # read the market and ask the owner's people before we answer: the brief phase ends with it
+                with sess.boot_lock:
+                    sess.bootstrap()
+            t = threading.Thread(target=boot, daemon=True)
+            t.start()
+            t.join(budget)
+            sess.wake.set()
             return {"accepted": True, "session_id": sid}
         sess = self._session(args)
         if tool == "deliver":
@@ -328,6 +369,9 @@ class FrontDoor:
                 res = sess.engine.deliver(ev)
                 results.append(res)
             sess.wake.set()
+            for r in results:
+                if not r["duplicate"]:
+                    sess.settle(r["event_id"], args.get("_deadline_ms"))
             dup = all(r["duplicate"] for r in results)
             # accepted now, acted on by the session's worker: "deferred" in the contract's words
             # the same answer for a repeat: the contract retries with the same event id

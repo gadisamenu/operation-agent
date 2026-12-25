@@ -98,7 +98,7 @@ class Policy:
             tier = "owner"
         if DISCOUNT.search(body):
             tier = "owner"
-        if amounts(body) and kind != "quote" and not rules.get("prices_in_any_message", True):
+        if amounts(body) and kind not in ("quote", "pilot_order") and not rules.get("prices_in_any_message", True):
             tier = "owner"
         ev_ids = {e["id"] for e in (product or {}).get("evidence", [])}
         for c in draft.get("claims", []) or []:

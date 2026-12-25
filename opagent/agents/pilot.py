@@ -45,6 +45,14 @@ class PilotAgent(Agent):
                                         f"May we commit a {product['name']} pilot for {prospect.get('company') or pid} "
                                         f"starting {order['start_week']} at {p0.get('currency', 'USD')} {p0.get('amount')}? "
                                         "Is there any rule on pilot start dates or pricing we should follow?")
+        if check:  # what the owner's people said decides the start week, or stops the order for the owner
+            verdict = self.read_check(task, pid, check, order["start_week"])
+            if verdict.get("start_week"):
+                order["start_week"] = verdict["start_week"]
+            if verdict.get("go") is False:
+                self.log(task, "pilot_held", f"owner's people: {verdict.get('reason', '')[:200]}")
+                return self.e.handoff(task, pid, f"pilot for {prospect.get('company') or pid} not committed: the owner's "
+                                                 f"people said {verdict.get('reason') or check}"[:600])
         self.e.checkpoint(task["task_id"], "order_drafted", order)
         self.log(task, "draft:pilot_order", f"order_id {oid} saved before any call")
         self.e.enqueue(task, "pilot_order", pid, {
@@ -54,6 +62,21 @@ class PilotAgent(Agent):
                     + (f" Owner's people said: {check}" if check else ""),
             "amount_cents": order["price_cents"], "order": order, "product": product["id"],
             "product_version": product["_version"]})
+
+    def read_check(self, task, pid, said, asked_week):
+        """{go, start_week, reason} from the owner's people's answer: the model reads it; without one, the words do."""
+        system = ("You read what the owner's staff answered about committing a pilot. Reply JSON only: "
+                  "{\"go\": true|false, \"start_week\": \"week-N\" or null, \"reason\": str}. go is false only if they "
+                  "said the pilot may not be committed as asked; start_week is the week they allow, if they named one.")
+        out, _, meta = self.think(task, system, prospect_id=pid, event_text=f"Asked for {asked_week}. They said: {said}",
+                                  max_tokens=150)
+        if isinstance(out, dict) and "go" in out:
+            self.log(task, f"pilot_check:{'go' if out.get('go') else 'hold'}", str(out.get("reason", ""))[:200], meta=meta)
+            sw = out.get("start_week")
+            return {"go": bool(out.get("go")), "reason": out.get("reason", ""),
+                    "start_week": sw if isinstance(sw, str) and re.match(r"^week-\d+$", sw) else None}
+        m = re.search(r"week[- ]?(\d+)", said or "", re.I)
+        return {"go": None, "start_week": f"week-{m.group(1)}" if m else None, "reason": ""}
 
     def status(self, task, pid, d):
         state = d.get("state") or d.get("status")

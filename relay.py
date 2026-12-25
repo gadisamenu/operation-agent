@@ -44,9 +44,16 @@ def main():
             args = dict(it.get("args") or it.get("input") or it.get("arguments") or {})
             if it.get("run_id") and tool != "start_session":
                 args.setdefault("_run_id", it["run_id"])
+            if it.get("deadline_ms"):
+                args["_deadline_ms"] = it["deadline_ms"]  # the work is done before the answer, within this
             return {"output": door.handle(tool, args)}
         if kind == "webhook":
-            return {"output": door.handle("deliver", {"event": it.get("body") or it.get("payload") or it})}
+            body = dict(it.get("body") or it.get("payload") or {})
+            # a webhook's id is its event id: a repeated decision (same webhook_id) is dropped as a duplicate
+            body.setdefault("event_id", it.get("webhook_id") or it.get("message_id"))
+            body.setdefault("type", it.get("type"))
+            return {"output": door.handle("deliver", {"event": body, "_run_id": it.get("run_id"),
+                                                      "_deadline_ms": it.get("deadline_ms")})}
         if kind == "probe":
             return {"output": {"status": 200, "body": {"ok": True}}}
         return {"error": {"code": "unknown_kind", "message": str(kind)}}

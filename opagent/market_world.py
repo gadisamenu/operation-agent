@@ -53,12 +53,12 @@ class MarketServices(Services):
         self.approval_channel, self.owner_id = "approvals", "p_owner"
 
     # ------------------------------------------------------------------ calls
-    def call(self, tool, args, write=None):
+    def call(self, tool, args, write=None, timeout_s=None):
         write = tool in WRITES if write is None else write
         if write and self.kill():
             raise TransientError(f"held: kill switch is on, {tool} not sent")  # retried only after a resume
         try:
-            v = _unwrap(self.c.call(tool, args))
+            v = _unwrap(self.c.call(tool, args, timeout_s))
         except McpError as e:
             msg = str(e).lower()
             if e.transient or any(t in msg for t in TRANSIENT):
@@ -68,8 +68,8 @@ class MarketServices(Services):
                      json.dumps({k: v for k, v in args.items() if k != "idempotency_key"})[:300])
         return v
 
-    def read(self, tool, args=None):
-        return self.call(tool, args or {}, write=False)
+    def read(self, tool, args=None, timeout_s=None):
+        return self.call(tool, args or {}, write=False, timeout_s=timeout_s)
 
     # --------------------------------------------------------------- discovery
     def discover(self):
@@ -129,7 +129,8 @@ class MarketServices(Services):
         return out
 
     def ask(self, persona, question):
-        r = self.read("ask_person", {"persona_id": persona, "question": question[:500]})
+        # a simulated person answers through a model on Sim Hours' side: give it time
+        r = self.read("ask_person", {"persona_id": persona, "question": question[:500]}, timeout_s=40)
         if isinstance(r, dict):
             return r.get("answer") or r.get("reply") or r.get("text") or json.dumps(r)[:1500]
         return str(r)

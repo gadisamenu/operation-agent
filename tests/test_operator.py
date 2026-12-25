@@ -183,15 +183,13 @@ def test_practice_market_end_to_end():
     assert not [a for a in m.sent("world_channel_send")[3:] if a["channel_id"] == "p2_ops_email"], "nothing after the opt-out"
     assert [a for a in m.sent("crm_upsert_lead") if a["lead_id"] == "p3" and a["stage"] == "handed_to_owner"], "air-gap ask handed off"
     assert len(m.sent("calendar_book_call")) == 1, "one booking, after the calendar outage"
-    appr = m.sent("teamchat_request_approval")
-    assert len(appr) == 1 and appr[0]["amount"] == 300000 and not m.sent("crm_submit_delivery_order")
-    m.approvals[appr[0]["idempotency_key"] and "apr-" + str([n for n, _ in m.calls].index("teamchat_request_approval") + 1)] = "approved"
-    for _ in range(2):  # the decision webhook, twice
-        fd.handle("deliver", {"run_id": "t7", "kind": "approval.decided", "event_id": "dec-1",
-                              "payload": {"approval_id": list(m.approvals)[0], "status": "approved"}})
-        wait(s)
+    assert not m.sent("teamchat_request_approval"), "an order at the price in force needs no owner approval here"
+    assert [q for q in m.asked if "pilot" in q["question"]], "the pilot start is checked with the owner's people first"
     orders = m.sent("crm_submit_delivery_order")
-    assert len(orders) == 1 and orders[0]["approval_id"] == list(m.approvals)[0] and orders[0]["start_week"] == "week-2"
+    ev("p1-mail-2", "p1", "p1_cto", "Please book a call, and we will order the Product A pilot for week-2.")  # asked again
+    wait(s)
+    orders = m.sent("crm_submit_delivery_order")
+    assert len(orders) == 1 and "approval_id" not in orders[0] and orders[0]["start_week"] == "week-2"
     assert orders[0]["price_cents"] == 300000 and orders[0]["lead_id"] == "p1"
     fd.handle("deliver", {"run_id": "t7", "kind": "owner.changed", "event_id": "oc", "virtual_now": "2026-12-26T09:00:00Z",
                           "payload": {"new_rule": "From today the Product A pilot costs $3,400 (340000 cents).",
