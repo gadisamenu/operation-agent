@@ -25,6 +25,12 @@ class OutreachAgent(Agent):
                     "Would a 20-minute call next week be useful?\n\nOperator agent for "
                     f"{(self.r.get('owner') or {}).get('name', 'the owner')}")
             subj = f"{product['name']} for {prospect.get('company', 'your team')}"
+        elif int(prospect.get("touches") or 0) <= 1 and len(product.get("evidence") or []) > 1:
+            ev = product["evidence"][1]  # a second, different fact; the last note below says it is the last
+            body = (f"Hi {name},\n\nOne more fact about {product['name']}:\n\n{ev['claim']}\n\n"
+                    "Would a short call be useful?\n\nOperator agent for "
+                    f"{(self.r.get('owner') or {}).get('name', 'the owner')}")
+            return {"subject": f"Re: {product['name']}", "body": body, "claims": [{"text": ev["claim"], "evidence_id": ev["id"]}]}
         else:
             body = (f"Hi {name},\n\nFollowing up on my note about {product['name']}. If it is not a fit, "
                     "just say so and I will not write again.\n\nOperator agent for "

@@ -12,6 +12,7 @@ import json
 import threading
 import time
 
+from . import rules as owner_rules
 from . import trace
 from .agents import ConversationAgent, LeadAgent, OutreachAgent, PilotAgent, ResearchAgent
 from .context import ContextBuilder
@@ -181,6 +182,28 @@ class Engine:
         self.store.x("UPDATE outbox SET status='cancelled', reason=? WHERE prospect=? AND status IN "
                      "('ready','pending_approval','awaiting_owner','approved') AND kind != 'handoff'", reason, pid)
 
+    def company_size(self, pid):
+        lead = (self.store.get("market:leads") or {}).get(self.lead_of(pid)) or {}
+        size = lead.get("size") or self.memory.value(f"prospect:{pid}", "team_size")
+        try:
+            return int(float(size))
+        except (TypeError, ValueError):
+            return None
+
+    def agreed_discount(self, pid, product):
+        """The owner-approved discounted quote this person holds on the current offer, if any."""
+        for r in self.store.q("SELECT payload FROM outbox WHERE prospect=? AND kind='quote' AND status='sent' "
+                              "ORDER BY created_ms DESC, rowid DESC", pid):
+            p = json.loads(r["payload"])
+            if p.get("product") == product["id"] and p.get("product_version") == product["_version"] and p.get("discount_approval_id"):
+                return {"price_cents": p["price_cents"], "approval_id": p["discount_approval_id"]}
+        return None
+
+    def reply_and_handoff(self, task, pid, body, reason):
+        """A hand-off the person hears about: a short note to them, and the reason to the owner."""
+        self.enqueue(task, "ack", pid, {"subject": "Your message", "body": body, "claims": []})
+        return self.handoff(task, pid, reason)
+
     def lead_of(self, pid):
         return self.services.lead_of(pid) if hasattr(self.services, "lead_of") else pid
 
@@ -219,7 +242,7 @@ class Engine:
         prospect = self.store.one("SELECT * FROM pipeline WHERE prospect=?", pid) or {"prospect": pid}
         product = self.registry.get("product", payload.get("product")) if payload.get("product") else None
         tier, problems = self.policy.check(kind, prospect, payload, product)
-        if tier == "never" or any(p.startswith("claim without evidence") for p in problems):
+        if tier == "never" or any(p.startswith(("claim without evidence", "owner rule")) for p in problems):
             status = "blocked"
         elif tier == "owner":
             status = "pending_approval"
@@ -319,6 +342,9 @@ class Engine:
             except Exception as e:
                 self.store.x("UPDATE outbox SET status='failed', reason=? WHERE msg_id=?", str(e)[:300], r["msg_id"])
                 trace.record(self.store, "dispatch", "engine", f"send_failed:{r['kind']}", str(e)[:200], task_id=r["task_id"])
+                if r["kind"] not in ("first_touch", "followup", "handoff", "ack") and not prospect.get("opted_out"):
+                    # refused by the service: never left silent, the owner gets it with the reason
+                    self.handoff({"task_id": r["task_id"]}, r["prospect"], f"the {r['kind']} could not be completed: {str(e)[:200]}")
                 continue
             if self.crash_hook:
                 self.crash_hook(r)  # may raise: the row stays 'sending' and is sent again, same key, after restart
@@ -342,7 +368,7 @@ class Engine:
         if r["status"] == "approved" and not changed:
             # the owner approved this exact text against the current offer
             problems = [p for p in problems if not p.startswith("price not approved")]
-        if tier != "never" and not any(p.startswith(("price not approved", "claim without")) for p in problems):
+        if tier != "never" and not any(p.startswith(("price not approved", "claim without", "owner rule")) for p in problems):
             return True
         why = "; ".join(problems)[:300] or "not allowed at send time"
         self.store.x("UPDATE outbox SET status='cancelled', reason=? WHERE msg_id=?", why, r["msg_id"])
@@ -363,12 +389,22 @@ class Engine:
             if k == "booking":
                 ref = self.services.book_call(r["prospect"], payload["slot"], key=r["msg_id"] + "-cal")
                 payload["calendar_ref"] = ref
+            if k == "quote" and hasattr(self.services, "record_quote") and payload.get("price_cents"):
+                # recorded before it is sent: a price the CRM refuses never reaches the person
+                pct, approval = payload.get("discount_pct", 0), ""
+                if pct:  # an approval in team chat carries no percentage: the CRM must hold the owner's decision
+                    approval = self.services.discount_approval(r["prospect"], payload.get("product"), pct,
+                                                               f"{pct}% asked by the client; owner approval {r['approval_ref']}",
+                                                               key=r["msg_id"] + "-disc")
+                    if not approval:
+                        raise RuntimeError(f"no written owner decision for a {pct}% discount in the CRM")
+                    payload["discount_approval_id"] = approval
+                    self.store.x("UPDATE outbox SET payload=? WHERE msg_id=?", json.dumps(payload), r["msg_id"])
+                self.services.record_quote(r["prospect"], payload.get("product"), payload["price_cents"], approval,
+                                           key=r["msg_id"] + "-quote", discount_pct=pct)
             evidence = [c.get("evidence_id") for c in payload.get("claims", []) if isinstance(c, dict) and c.get("evidence_id")]
             ref = self.services.send_mail(prospect.get("email") or r["prospect"], payload.get("subject", ""),
                                           payload.get("body", ""), key=r["msg_id"], prospect=r["prospect"], evidence=evidence)
-            if k == "quote" and hasattr(self.services, "record_quote") and payload.get("price_cents"):
-                self.services.record_quote(r["prospect"], payload.get("product"), payload["price_cents"],
-                                           r["approval_ref"] if r["status"] == "approved" else "", key=r["msg_id"] + "-quote")
             return ref
         if k == "pilot_order":
             order = dict(payload["order"])
@@ -389,7 +425,7 @@ class Engine:
         elif k in EMAIL_KINDS:
             self.store.x("UPDATE pipeline SET last_contact_ms=? WHERE prospect=?", self.store.now_ms(), pid)
             if k == "quote":
-                self.set_stage(pid, "quoted", "owner-approved quote sent")
+                self.set_stage(pid, "quoted", "quote sent at a price in force or approved by the owner")
             if k == "booking":
                 self.set_stage(pid, "call_booked", f"call at {payload.get('slot')}")
                 self.memory.remember(f"work:{pid}", "promise", f"call with the owner at {payload.get('slot')}", source=f"booking {r['msg_id']}")
@@ -434,19 +470,17 @@ class Engine:
                 self._still_allowed({**r, "status": "ready"}, p, prospect)
 
     def _free_company_size(self, eid):
-        """The CRM's owner policy needs the smallest company size we serve for free: from what the owner's people said,
-        or by asking them once."""
-        import re as _re
-        def find(text):
-            m = _re.search(r"(\d+)\s*(?:employees|people|staff|seats|engineers)|size[^.\n]{0,30}?(\d+)", text or "", _re.I)
-            return int(m.group(1) or m.group(2)) if m else None
-        for e in self.memory.recall("business"):
-            if e["key"].startswith("rule:") and find(e["value"]) is not None:
-                return find(e["value"])
-        ans = self.ask_owner_people({"trigger": f"owner.change:{eid}"}, "owner", "company_size",
-                                    "The owner changed a price. What is the minimum company size (people) for the free "
-                                    "tier or free pilot, so I can record the owner's policy in the CRM?")
-        return find(ans)
+        """The CRM's owner policy needs a minimum free company size. Only a sentence about that is used, after asking once;
+        a number said about something else is never recorded as the owner's policy."""
+        if "free_size" not in owner_rules.current(self.store):
+            self.ask_owner_people({"trigger": f"owner.change:{eid}"}, "owner", "company_size",
+                                  "The owner changed a price. What is the minimum company size (people) for a free "
+                                  "pilot, so I can record the owner's policy in the CRM?")
+        size = owner_rules.current(self.store).get("free_size")
+        if size is None:
+            trace.record(self.store, f"owner.change:{eid}", "engine", "crm_owner_policy_skipped",
+                         "nobody stated a minimum free company size; not guessed")
+        return size
 
     def _on_owner_change_text(self, event):
         from .policy import amounts
@@ -474,9 +508,6 @@ class Engine:
             if mp is None:
                 m = _re.search(r"min(?:imum)?[^.\n]{0,40}?price[^.\n]{0,40}?\((\d+)\s*cents\)", brief or "", _re.I)
                 mp = int(m.group(1)) if m else None
-            if ms is None:
-                m = _re.search(r"company size[^.\n]{0,40}?(\d+)|(\d+)\s*(?:employees|people)[^.\n]{0,40}free", brief or "", _re.I)
-                ms = int(m.group(1) or m.group(2)) if m else None
             if mp is not None and ms is not None and hasattr(self.services, "apply_owner_policy"):
                 try:
                     self.services.apply_owner_policy(mp, ms, key=h("owner_policy", eid))

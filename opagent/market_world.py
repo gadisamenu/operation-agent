@@ -191,6 +191,14 @@ class MarketServices(Services):
                                               "price_cents": int(price_cents), "discount_pct": int(discount_pct),
                                               "approval_id": approval_id or "", "idempotency_key": key})
 
+    def discount_approval(self, prospect, product_id, pct, reason, key):
+        """The CRM's approval_id for a written owner decision on exactly this discount, or None."""
+        r = self.call("crm_request_discount", {"lead_id": self.lead_of(prospect), "product_id": product_id,
+                                               "discount_pct": int(pct), "reason": reason[:2000], "idempotency_key": key})
+        if not isinstance(r, dict) or str(r.get("status", "approved")).lower() not in ("approved", "ok"):
+            return None
+        return r.get("approval_id") or None
+
     def submit_order(self, order, key):
         args = {"order_id": order["order_id"], "lead_id": order.get("lead_id") or self.lead_of(order.get("prospect", "")),
                 "product_id": order["product_id"], "client_name": order["client_name"],

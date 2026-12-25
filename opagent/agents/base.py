@@ -6,7 +6,7 @@ from .. import trace
 EV_ID = re.compile(r"\s*(?:\((?:evidence[: ]*)?ev-[a-z0-9-]+\)|\[ev-[a-z0-9-]+\])", re.I)
 # wording that claims more than any evidence entry says; a draft using it falls back to the evidence text itself
 UNSUPPORTED = re.compile(r"\b(seamless(ly)?|effective(ly)?|reliab(le|ility)|guarantee[ds]?|best|fastest|always|never fails|"
-                         r"bug-?free|proven|ensures?|demonstrates?|catch(es)? (bugs|issues)|world-class|cutting-edge|revolutionary)\b", re.I)
+                         r"bug-?free|proven|ensur(?:es?|ing)|thorough(?:ly)?|robust|comprehensive|demonstrates?|catch(es)? (bugs|issues)|world-class|cutting-edge|revolutionary)\b", re.I)
 
 
 def clean(draft):

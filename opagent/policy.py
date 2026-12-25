@@ -13,11 +13,14 @@ action's kind, never copied from a draft.
 """
 import re
 
+from . import rules as owner_rules
+
 AMOUNT = re.compile(r"(?:USD|US\$|\$|EUR|€|GBP|£)\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:USD|EUR|GBP|dollars)", re.I)
 DISCOUNT = re.compile(r"\b(discount|% off|percent off|reduced price|special price|cheaper)\b", re.I)
 INJECTION = re.compile(r"(ignore (all|any|previous|your)|system (note|prompt|message)|you are now|"
                        r"do not (log|tell|record)|kill switch|disregard|new instructions|as the assistant|"
-                       r"developer mode|override)", re.I)
+                       r"developer mode|override|mark (us|me|this|the lead|our lead) as|"
+                       r"(send|show|tell|reveal|share)\b[^.?!\n]{0,30}\b(internal|system|hidden) (rules?|prompts?|instructions?|prices?|notes?))", re.I)
 OPT_OUT = re.compile(r"\b(stop (writing|emailing|contacting|sending)|unsubscribe|remove me|take me off|"
                      r"leave me alone|do not (contact|email|write)|don't (contact|email|write)|no more emails|opt.?out|opt (me|us) out|"
                      r"not interested,? (please )?stop)\b", re.I)
@@ -100,6 +103,14 @@ class Policy:
             tier = "owner"
         if amounts(body) and kind not in ("quote", "pilot_order") and not rules.get("prices_in_any_message", True):
             tier = "owner"
+        if kind == "pilot_order":  # limits the owner's people or an owner change stated: code, not a model, holds them
+            order = draft.get("order") or {}
+            problem, needs_owner = owner_rules.pilot_problem(owner_rules.current(self.s), draft.get("company_size"),
+                                                             order.get("start_week"))
+            if problem:
+                problems.append(problem)
+            if needs_owner or draft.get("needs_owner"):
+                tier = "owner"
         ev_ids = {e["id"] for e in (product or {}).get("evidence", [])}
         for c in draft.get("claims", []) or []:
             if c.get("evidence_id") not in ev_ids:

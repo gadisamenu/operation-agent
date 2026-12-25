@@ -9,6 +9,7 @@ Python 3.10+, with `requests` and `jsonschema`.
 ```bash
 cp .env.example .env          # add OPENROUTER_API_KEY; without it every agent uses its templates
 python3 tests/test_operator.py               # front door + engine against a fake world door
+python3 tests/test_market_rules.py           # owner's limits, prices, discounts, injection in a market session
 python3 run_week.py --fresh                  # our own sales week against the sandbox market (market/)
 python3 relay.py                             # connect to Sim Hours through the relay (needs RELAY_KEY)
 ```
@@ -22,6 +23,7 @@ python3 relay.py                             # connect to Sim Hours through the 
 | `opagent/engine.py` | events in (deduplicated), tasks to agents, every outside action through one keyed outbox |
 | `opagent/agents/` | lead (routing, code), research, outreach, conversation, pilot |
 | `opagent/policy.py` | the owner's tiers (alone / owner / never), kill switch, opt-outs, approved prices, evidence-backed claims |
+| `opagent/rules.py` | limits the owner's people state in words (start week, company size, discount), parsed and enforced in code |
 | `opagent/context.py` | per-agent context from the agent's registry recipe, with size budgets; commitments never clipped |
 | `opagent/memory.py` | scoped memory with source and time; replace and forget |
 | `opagent/registries.py`, `registries/` | owner, product and agent registries with JSON Schemas; versions, never edits in place |

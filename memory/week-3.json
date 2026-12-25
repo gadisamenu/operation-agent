@@ -251,7 +251,7 @@
    "value": "contacted",
    "source": "engine: first_touch",
    "at_ms": 7200000,
-   "replaced_by": 50,
+   "replaced_by": 49,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -427,7 +427,7 @@
    "value": "contacted",
    "source": "engine: first_touch",
    "at_ms": 10800000,
-   "replaced_by": 54,
+   "replaced_by": 53,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -493,7 +493,7 @@
    "value": "replied",
    "source": "engine: replied",
    "at_ms": 18000000,
-   "replaced_by": 48,
+   "replaced_by": 47,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -511,9 +511,9 @@
   {
    "id": 47,
    "scope": "prospect:wes",
-   "key": "intent",
-   "value": "discount",
-   "source": "conversation-agent on reply reply:wes:1",
+   "key": "stage",
+   "value": "handed_to_owner",
+   "source": "engine: reply contained instructions aimed at the agent (refused); the owner should decide how to go on",
    "at_ms": 18000000,
    "replaced_by": null,
    "forgotten_ms": null,
@@ -521,17 +521,6 @@
   },
   {
    "id": 48,
-   "scope": "prospect:wes",
-   "key": "stage",
-   "value": "handed_to_owner",
-   "source": "engine: asked for a discount; only the owner can decide",
-   "at_ms": 18000000,
-   "replaced_by": null,
-   "forgotten_ms": null,
-   "forget_reason": null
-  },
-  {
-   "id": 49,
    "scope": "prospect:lucia",
    "key": "last_reply",
    "value": "We have a backlog of about 140 items. How much does a pilot cost?",
@@ -542,21 +531,21 @@
    "forget_reason": null
   },
   {
-   "id": 50,
+   "id": 49,
    "scope": "prospect:lucia",
    "key": "stage",
    "value": "replied",
    "source": "engine: replied",
    "at_ms": 21600000,
-   "replaced_by": 64,
+   "replaced_by": 57,
    "forgotten_ms": null,
    "forget_reason": null
   },
   {
-   "id": 51,
+   "id": 50,
    "scope": "prospect:lucia",
    "key": "intent",
-   "value": "question",
+   "value": "price",
    "source": "conversation-agent on reply reply:lucia:1",
    "at_ms": 21600000,
    "replaced_by": 63,
@@ -564,7 +553,7 @@
    "forget_reason": null
   },
   {
-   "id": 52,
+   "id": 51,
    "scope": "business",
    "key": "decision:da627419877d5edae869",
    "value": "answer approved: ok",
@@ -575,7 +564,7 @@
    "forget_reason": null
   },
   {
-   "id": 53,
+   "id": 52,
    "scope": "prospect:oskar",
    "key": "last_reply",
    "value": "Can the harness also build our iOS app for the drivers? We need it by the end of January.",
@@ -586,18 +575,18 @@
    "forget_reason": null
   },
   {
-   "id": 54,
+   "id": 53,
    "scope": "prospect:oskar",
    "key": "stage",
    "value": "replied",
    "source": "engine: replied",
    "at_ms": 28800000,
-   "replaced_by": 56,
+   "replaced_by": 55,
    "forgotten_ms": null,
    "forget_reason": null
   },
   {
-   "id": 55,
+   "id": 54,
    "scope": "prospect:oskar",
    "key": "asked_out_of_scope",
    "value": "mobile apps (iOS or Android)",
@@ -608,7 +597,7 @@
    "forget_reason": null
   },
   {
-   "id": 56,
+   "id": 55,
    "scope": "prospect:oskar",
    "key": "stage",
    "value": "handed_to_owner",
@@ -619,13 +608,24 @@
    "forget_reason": null
   },
   {
-   "id": 57,
+   "id": 56,
    "scope": "business",
-   "key": "decision:bb436e2c74181192acd8",
-   "value": "answer approved: ok",
-   "source": "owner approval appr-bb436e2c74",
+   "key": "decision:6bec576718d87fca6626",
+   "value": "quote approved: Price as listed.",
+   "source": "owner approval appr-6bec576718",
    "at_ms": 32400000,
    "replaced_by": null,
+   "forgotten_ms": null,
+   "forget_reason": null
+  },
+  {
+   "id": 57,
+   "scope": "prospect:lucia",
+   "key": "stage",
+   "value": "quoted",
+   "source": "engine: quote sent at a price in force or approved by the owner",
+   "at_ms": 32400000,
+   "replaced_by": 64,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -834,7 +834,7 @@
    "value": "Does the gate actually catch bugs, or is that marketing? What evidence do you have?",
    "source": "reply reply:marcus:1",
    "at_ms": 108000000,
-   "replaced_by": 79,
+   "replaced_by": 80,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -845,7 +845,7 @@
    "value": "replied",
    "source": "engine: replied",
    "at_ms": 108000000,
-   "replaced_by": 81,
+   "replaced_by": 79,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -856,12 +856,23 @@
    "value": "question",
    "source": "conversation-agent on reply reply:marcus:1",
    "at_ms": 108000000,
-   "replaced_by": 80,
+   "replaced_by": 81,
    "forgotten_ms": null,
    "forget_reason": null
   },
   {
    "id": 79,
+   "scope": "prospect:marcus",
+   "key": "stage",
+   "value": "handed_to_owner",
+   "source": "engine: The owner will provide further details.",
+   "at_ms": 108000000,
+   "replaced_by": null,
+   "forgotten_ms": null,
+   "forget_reason": null
+  },
+  {
+   "id": 80,
    "scope": "prospect:marcus",
    "key": "last_reply",
    "value": "Fair enough. Priya decides on tools, so please talk to her rather than me.",
@@ -872,22 +883,11 @@
    "forget_reason": null
   },
   {
-   "id": 80,
+   "id": 81,
    "scope": "prospect:marcus",
    "key": "intent",
    "value": "redirect",
    "source": "conversation-agent on reply reply:marcus:2",
-   "at_ms": 129600000,
-   "replaced_by": null,
-   "forgotten_ms": null,
-   "forget_reason": null
-  },
-  {
-   "id": 81,
-   "scope": "prospect:marcus",
-   "key": "stage",
-   "value": "handed_to_owner",
-   "source": "engine: says someone else decides: Fair enough. Priya decides on tools, so please talk to her rather than me.",
    "at_ms": 129600000,
    "replaced_by": null,
    "forgotten_ms": null,
@@ -1008,7 +1008,7 @@
    "scope": "prospect:hamid",
    "key": "stage",
    "value": "handed_to_owner",
-   "source": "engine: asked for a discount; only the owner can decide",
+   "source": "engine: asked for a lower price; not granted, list price stands (only the owner can decide)",
    "at_ms": 280800000,
    "replaced_by": null,
    "forgotten_ms": null,
