@@ -135,6 +135,7 @@ class Session:
         try:  # day 0, so a rule that starts "after Day 12" is not applied before it
             self.store.set("session:start_ms", int(datetime.datetime.fromisoformat(
                 str(args["virtual_now"]).replace("Z", "+00:00")).timestamp() * 1000))
+            self.store.advance(self.store.get("session:start_ms"))  # or the first message is stamped at time 0 and looks overdue
         except (KeyError, ValueError):
             pass
         from .policy import amounts
@@ -324,6 +325,8 @@ class Session:
                     if self.market and self.store.get("session:bootstrapped"):
                         self.ask_hidden_rules()  # retried on later passes if the person did not answer
                     self.poll_approvals()
+                if self.market and not self.store.get("session:opened"):
+                    continue  # nobody is written to before the market's first event
                 self.engine.process()
             except Exception as e:
                 trace.record(self.store, "worker", "engine", "process_error", str(e)[:300])
@@ -375,6 +378,7 @@ class FrontDoor:
                     sess = self.sessions.setdefault("unassigned", Session("unassigned", {}))
             events = args.get("events") or [args.get("event") or args]
             results = []
+            sess.store.set("session:opened", True)
             for raw in events:
                 sess.log_raw(raw)
                 ev = normalise(raw)

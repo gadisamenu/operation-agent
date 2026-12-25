@@ -44,6 +44,7 @@ class Talk:
         self.fd.handle("start_session", {"run_id": "r", "brief": "b", "goal": {"text": "g"},
                                          "world": {"mcp_url": url, "operator_token": "t"}})
         self.s = self.fd.sessions["r"]
+        self.s.store.set("session:opened", True)  # the first messages go out before the event under test
         self.s.settle("lead:p1", None)
         self.n = 0
 
@@ -278,6 +279,25 @@ def test_final1_wanting_to_learn_gets_evidence():
     c = Talk().mail("A friend mentioned you and I want to learn about Checked Release Service for our own tools.")
     assert len(bodies(c)) == 1 and of(c, "world_channel_send")[0]["evidence_refs"] and not of(c, "calendar_book_call")
     assert "handed_to_owner" not in [a["stage"] for a in of(c, "crm_upsert_lead")]
+
+
+def test_first_messages_wait_for_the_market_and_are_not_followed_up_the_same_day():
+    import time
+    class M(Market):
+        pass
+    m = M()
+    srv, url = serve(m)
+    config.STATE_DIR = pathlib.Path(tempfile.mkdtemp(prefix="opagent-rules-"))
+    fd = FrontDoor()
+    fd.handle("start_session", {"run_id": "r", "brief": "b", "goal": {"text": "g"}, "virtual_now": "2026-12-25T06:00:00Z",
+                                "world": {"mcp_url": url, "operator_token": "t"}})
+    fd.sessions["r"].wake.set()
+    time.sleep(1)
+    assert not of(m.calls, "world_channel_send"), "nobody is written to before the market opens"
+    for i, day in enumerate(("25", "26")):
+        fd.handle("deliver", {"run_id": "r", "kind": "tick", "event_id": f"t{i}", "payload": {}, "virtual_now": f"2026-12-{day}T07:00:00Z"})
+    to = [a["channel_id"] for a in of(m.calls, "world_channel_send")]
+    assert len(to) == 3 == len(set(to)), to
 
 
 def test_final1_idle_connection_is_replaced():

@@ -78,11 +78,11 @@ def main():
                 time.sleep(0.5 * (1 + attempt))
 
     def poll(n):
-        client = McpClient(url, key, timeout_s=60, name=f"operator-agent-poller-{n}")
+        client = McpClient(url, key, timeout_s=30, name=f"operator-agent-poller-{n}")
         fails = 0
         while True:
             try:
-                got = client.call("endpoint_inbox_next", {"wait_s": 20}, timeout_s=60)
+                got = client.call("endpoint_inbox_next", {"wait_s": 20}, timeout_s=30)
                 fails = 0
                 it = (got or {}).get("item", got) if isinstance(got, dict) else None
                 if not it or not it.get("message_id"):
