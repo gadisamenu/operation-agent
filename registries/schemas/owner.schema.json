@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Owner registry entry",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "goal",
+    "tiers",
+    "rules",
+    "rules_text"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "test_mode": {
+      "type": "boolean"
+    },
+    "goal": {
+      "type": "object",
+      "required": [
+        "text",
+        "measure",
+        "target"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "measure": {
+          "type": "string"
+        },
+        "target": {
+          "type": "integer"
+        }
+      }
+    },
+    "tiers": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "alone",
+          "owner",
+          "never"
+        ]
+      }
+    },
+    "rules": {
+      "type": "object",
+      "properties": {
+        "max_touches": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_gap_hours": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sandbox_domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "prices_in_any_message": {
+          "type": "boolean"
+        }
+      }
+    },
+    "rules_text": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "calendar": {
+      "type": "object"
+    }
+  }
+}

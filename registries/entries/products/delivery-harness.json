@@ -1,0 +1,96 @@
+{
+  "id": "delivery-harness",
+  "name": "Delivery harness",
+  "status": "active",
+  "pitch": "A delivery harness that turns a written order into a tested, released change, through a gate the builder cannot see.",
+  "prices": [
+    {
+      "amount": 450,
+      "currency": "USD",
+      "unit": "per accepted change",
+      "terms": "A pilot is one accepted change, paid on acceptance."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-h1",
+      "claim": "In its Week 2 run the harness made 10 accepted releases of one product (5 builds, 5 changes), each through its test gate.",
+      "file": "week2-/harness/RESULTS.md (Per product release)"
+    },
+    {
+      "id": "ev-h2",
+      "claim": "It served 1,621 deliveries from generated code with no model call on the delivery path.",
+      "file": "week2-/harness/RESULTS.md (Per delivery)"
+    },
+    {
+      "id": "ev-h3",
+      "claim": "Model spend for that whole run was USD 14.88, about USD 0.009 per delivery.",
+      "file": "week2-/harness/RESULTS.md (Cost and time per stage)"
+    },
+    {
+      "id": "ev-h4",
+      "claim": "A repeated request id gets the first answer back, and duplicate webhooks are dropped.",
+      "file": "week2-/harness/CLAIMS.md (claim 7)"
+    },
+    {
+      "id": "ev-h5",
+      "claim": "Every model call is recorded with its model, tokens and cost.",
+      "file": "week2-/harness/CLAIMS.md (claim 1)"
+    }
+  ],
+  "limits": {
+    "cannot": [
+      "mobile apps (iOS or Android)",
+      "work in a stack the harness has not been tested on without a scoping call first",
+      "hardware or embedded systems",
+      "fixed delivery dates before a scoping call"
+    ],
+    "signals": {
+      "mobile apps (iOS or Android)": [
+        "ios",
+        "android",
+        "iphone",
+        "mobile app",
+        "app store"
+      ],
+      "work in a stack the harness has not been tested on without a scoping call first": [
+        "untested stack",
+        "new stack",
+        "not been tested"
+      ],
+      "hardware or embedded systems": [
+        "hardware",
+        "firmware",
+        "embedded"
+      ],
+      "fixed delivery dates before a scoping call": [
+        "guaranteed date",
+        "fixed date",
+        "by the end of",
+        "deadline guaranteed"
+      ]
+    }
+  },
+  "fits": {
+    "keywords": [
+      "backlog",
+      "backend",
+      "web",
+      "service",
+      "api",
+      "booking",
+      "document",
+      "tools",
+      "changes",
+      "features",
+      "releases",
+      "delivery"
+    ],
+    "min_budget_usd": 450
+  },
+  "delivery": {
+    "channel": "factory front door",
+    "order_kind": "change",
+    "contract": "Factory contract v1"
+  }
+}

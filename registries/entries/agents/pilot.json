@@ -1,0 +1,33 @@
+{
+  "id": "pilot",
+  "role": "Turns a team's yes into one pilot order with a stable order id, and follows its status.",
+  "version": "1.0.0",
+  "model": null,
+  "tools": [
+    "draft_order",
+    "order_status"
+  ],
+  "context": {
+    "sources": [
+      {
+        "source": "product.offer",
+        "budget_chars": 800
+      },
+      {
+        "source": "prospect.memory",
+        "budget_chars": 600
+      }
+    ],
+    "total_budget_chars": 2000,
+    "commitments": true
+  },
+  "writes": [
+    "checkpoints",
+    "outbox (pilot_order)",
+    "memory:prospect (pilot_state)"
+  ],
+  "kept_out": [
+    "mail",
+    "prices outside the registry"
+  ]
+}

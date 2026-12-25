@@ -1,0 +1,45 @@
+{
+  "id": "outreach",
+  "role": "Drafts first messages and follow-ups from the current offer and what we know about the person.",
+  "version": "1.0.0",
+  "model": null,
+  "tools": [
+    "draft_message"
+  ],
+  "context": {
+    "sources": [
+      {
+        "source": "owner.rules",
+        "budget_chars": 1400
+      },
+      {
+        "source": "product.offer",
+        "budget_chars": 1800
+      },
+      {
+        "source": "prospect.profile",
+        "budget_chars": 400
+      },
+      {
+        "source": "prospect.memory",
+        "budget_chars": 900
+      },
+      {
+        "source": "prospect.thread",
+        "budget_chars": 900,
+        "last_n": 2
+      }
+    ],
+    "total_budget_chars": 6000,
+    "commitments": true
+  },
+  "writes": [
+    "outbox (first_touch, followup)"
+  ],
+  "kept_out": [
+    "other prospects' memory",
+    "approval queue",
+    "kill switch",
+    "prices from memory or old drafts"
+  ]
+}

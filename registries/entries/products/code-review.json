@@ -1,0 +1,72 @@
+{
+  "id": "code-review",
+  "name": "Fixed-price code review",
+  "status": "active",
+  "test_data": true,
+  "pitch": "An invented second product for testing: a fixed-price review of one pull request, with written findings within two working days.",
+  "prices": [
+    {
+      "amount": 180,
+      "currency": "USD",
+      "unit": "per pull request reviewed",
+      "terms": "Paid after the findings are delivered."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-r1",
+      "claim": "TEST DATA: in a sample of 20 reviews, findings were delivered within two working days.",
+      "file": "registries/evidence/code-review-sample.md",
+      "test_data": true
+    },
+    {
+      "id": "ev-r2",
+      "claim": "TEST DATA: each finding names the file, the line and a suggested fix.",
+      "file": "registries/evidence/code-review-sample.md",
+      "test_data": true
+    }
+  ],
+  "limits": {
+    "cannot": [
+      "writing the fix itself",
+      "reviews over 1,000 changed lines",
+      "security audits"
+    ],
+    "signals": {
+      "writing the fix itself": [
+        "write the fix",
+        "fix it for us",
+        "implement the fix"
+      ],
+      "reviews over 1,000 changed lines": [
+        "whole codebase",
+        "entire repository",
+        "monorepo"
+      ],
+      "security audits": [
+        "security audit",
+        "penetration",
+        "pentest"
+      ]
+    }
+  },
+  "fits": {
+    "keywords": [
+      "review",
+      "reviews",
+      "quality",
+      "pull",
+      "requests",
+      "small",
+      "team",
+      "audit",
+      "second",
+      "opinion"
+    ],
+    "min_budget_usd": 180
+  },
+  "delivery": {
+    "channel": "owner by hand",
+    "order_kind": "review"
+  }
+}

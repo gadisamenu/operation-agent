@@ -1,0 +1,22 @@
+{
+  "id": "lead",
+  "role": "Turns each event into one task for one specialist; tracks the owner's goal. Routing is code.",
+  "version": "1.0.0",
+  "model": null,
+  "tools": [
+    "route_task",
+    "read_goal"
+  ],
+  "context": {
+    "sources": [],
+    "total_budget_chars": 0,
+    "commitments": false
+  },
+  "writes": [
+    "tasks"
+  ],
+  "kept_out": [
+    "prospect text",
+    "model calls"
+  ]
+}

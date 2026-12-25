@@ -1,0 +1,28 @@
+{
+  "id": "research",
+  "role": "Decides which registered product fits a team, and writes what it learned, with its source, to memory.",
+  "version": "1.0.0",
+  "model": null,
+  "tools": [
+    "read_registry",
+    "remember"
+  ],
+  "context": {
+    "sources": [
+      {
+        "source": "prospect.profile",
+        "budget_chars": 800
+      }
+    ],
+    "total_budget_chars": 1500,
+    "commitments": false
+  },
+  "writes": [
+    "memory:prospect (company, role, need, budget, fit_product)"
+  ],
+  "kept_out": [
+    "mail",
+    "approvals",
+    "other prospects"
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent registry entry",
+  "type": "object",
+  "required": [
+    "id",
+    "role",
+    "tools",
+    "context",
+    "writes",
+    "kept_out",
+    "version"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "daily_budget_usd": {
+      "type": "number"
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "context": {
+      "type": "object",
+      "required": [
+        "sources",
+        "total_budget_chars"
+      ],
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "enum": [
+                  "owner.rules",
+                  "product.offer",
+                  "prospect.profile",
+                  "prospect.memory",
+                  "prospect.thread",
+                  "event.text"
+                ]
+              },
+              "budget_chars": {
+                "type": "integer"
+              },
+              "last_n": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "total_budget_chars": {
+          "type": "integer"
+        },
+        "commitments": {
+          "type": "boolean"
+        }
+      }
+    },
+    "writes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "kept_out": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

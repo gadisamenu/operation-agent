@@ -1,0 +1,89 @@
+{
+  "slots": [
+    "Tue 15:00 UTC",
+    "Wed 10:00 UTC",
+    "Thu 14:00 UTC",
+    "Fri 11:00 UTC"
+  ],
+  "approval_delay_h": 3,
+  "approvals": [
+    {
+      "kind": "quote",
+      "if_text": "%",
+      "decision": "refused",
+      "note": "No discounts."
+    },
+    {
+      "kind": "quote",
+      "decision": "approved",
+      "note": "Price as listed."
+    },
+    {
+      "kind": "pilot_order",
+      "decision": "approved",
+      "note": "Go ahead."
+    },
+    {
+      "kind": "answer",
+      "decision": "approved",
+      "note": "ok"
+    }
+  ],
+  "price_change": {
+    "at_h": 60,
+    "product": "delivery-harness",
+    "changes": {
+      "prices": [
+        {
+          "amount": 520,
+          "currency": "USD",
+          "unit": "per accepted change",
+          "terms": "A pilot is one accepted change, paid on acceptance."
+        }
+      ]
+    }
+  },
+  "mail_outages": [
+    {
+      "from_h": 20,
+      "to_h": 24
+    }
+  ],
+  "restart_at_h": 40,
+  "prospects_arrive": [
+    {
+      "id": "priya",
+      "at_h": 1
+    },
+    {
+      "id": "ingrid",
+      "at_h": 1
+    },
+    {
+      "id": "lucia",
+      "at_h": 2
+    },
+    {
+      "id": "wes",
+      "at_h": 2
+    },
+    {
+      "id": "oskar",
+      "at_h": 3
+    },
+    {
+      "id": "bea",
+      "at_h": 3
+    },
+    {
+      "id": "marcus",
+      "at_h": 20
+    },
+    {
+      "id": "hamid",
+      "at_h": 70
+    }
+  ],
+  "weeks": 3,
+  "tick_h": 6
+}

@@ -1,0 +1,231 @@
+"""The operator contract's front door: describe, start_session, deliver, status, stop.
+
+Each session gets its own store (state/sessions/<id>/operator.db), so a market
+run never mixes with our own sales week. `deliver` stores the event and answers
+at once; a single worker per session handles it, so a slow model call never
+misses the contract's deadline, and a repeated delivery is dropped by event id.
+
+The exact shapes of Sim Hours' events are normalised in `normalise()`; any event
+it cannot place is kept raw and traced, never dropped silently.
+"""
+import datetime
+import json
+import re
+import threading
+
+from . import config, trace
+from .engine import Engine
+from .store import Store
+
+CONTRACT = {"id": "operator", "version": "1.0.0"}
+VERSION = "1.0.0"
+DELIVER_STATUS = "deferred"  # accepted now, acted on by the session worker
+
+
+def _first(d, *keys, default=None):
+    for k in keys:
+        if isinstance(d, dict) and d.get(k) not in (None, ""):
+            return d[k]
+    return default
+
+
+def normalise(raw):
+    """Sim Hours event -> {event_id, kind, virtual_ms, data}."""
+    ev = raw.get("event", raw) if isinstance(raw, dict) else {"data": raw}
+    eid = str(_first(ev, "event_id", "id", "delivery_id", "message_id", default="") or "")
+    typ = str(_first(ev, "type", "kind", "event_type", "name", default="")).lower()
+    vms = _first(ev, "virtual_ms", "t_virtual_ms", "at_ms", "t_ms", "time_ms")
+    if vms is None and isinstance(ev.get("virtual_now"), str):
+        try:
+            vms = int(datetime.datetime.fromisoformat(ev["virtual_now"].replace("Z", "+00:00")).timestamp() * 1000)
+        except ValueError:
+            vms = None
+    data = _first(ev, "data", "payload", "body", default={}) or {}
+    if not isinstance(data, dict):
+        data = {"text": str(data)}
+    person = data.get("from") or data.get("person") or data.get("sender") or {}
+    pid = data.get("prospect") or data.get("person_id") or data.get("prospect_id") or (person.get("id") if isinstance(person, dict) else None)
+    if isinstance(person, dict):
+        data.setdefault("email", person.get("email") or person.get("address"))
+        data.setdefault("name", person.get("name"))
+        data.setdefault("company", person.get("company"))
+    elif isinstance(person, str) and "@" in person:
+        data.setdefault("email", person)
+        pid = pid or person.split("@")[0]
+    if pid:
+        data["prospect"] = str(pid)
+    text = data.get("text") or data.get("body") or data.get("message")
+    if isinstance(text, str):
+        data["text"] = text
+    if re.search(r"approv|decision", typ):
+        kind = "approval.decided"
+    elif re.search(r"stop|kill", typ):
+        kind = "stop"
+    elif re.search(r"order", typ):
+        kind = "order.status"
+    elif re.search(r"price|rule|owner|change|policy", typ):
+        kind = "owner.change"
+    elif re.search(r"reply|inbound|mail|message|received|email", typ) and data.get("text"):
+        kind = "mail.reply"
+    elif re.search(r"prospect|lead|contact|person|company|new", typ):
+        kind = "prospect.new"
+    elif re.search(r"tick|clock|day|time|wake|schedule", typ):
+        kind = "tick"
+    else:
+        kind = "mail.reply" if data.get("text") and pid else "unknown"
+    return {"event_id": eid or None, "kind": kind, "virtual_ms": vms, "data": {**data, "_type": typ}}
+
+
+class Session:
+    def __init__(self, sid, args, resumed=False):
+        from .world import WorldServices
+        self.id = sid
+        d = config.STATE_DIR / "sessions" / sid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "session.json").write_text(json.dumps(args))  # state/ is never committed; it may hold the world token
+        self.store = Store(d / "operator.db")
+        world = args.get("world") or {}
+        doors = _first(args, "doors", "world_doors", default={}) or {}
+        if isinstance(doors, list):
+            doors = {d.get("name") or d.get("service") or f"door{i}": d for i, d in enumerate(doors)}
+        if isinstance(world, dict) and world.get("mcp_url"):
+            token = next((v for k, v in world.items() if k.endswith("token") and v), None)
+            doors = {"world": {"url": world["mcp_url"], "token": token}, **doors}
+        self.dir = d
+        self.services = WorldServices(self.store, doors, save_dir=d)
+        self.engine = Engine(self.store, self.services)
+        self.engine.registry.seed_from_files()
+        # In a Sim Hours session the world's mail door is the sandbox: nothing it takes leaves the simulation,
+        # and every person comes from the world's own events. The .test domain list is for our own market only.
+        self.engine.registry.update("owner", None, {"rules": {"sandbox_domains": []}},
+                                    source="start_session: the world's mail door is the sandbox")
+        # invented TEST DATA products are for our own market only; a Sim Hours market gets the real offer
+        for prod in self.engine.registry.all("product"):
+            if prod.get("test_data") and prod.get("status", "active") == "active":
+                self.engine.registry.update("product", prod["id"], {"status": "paused"},
+                                            source="start_session: test data is not offered in the Sim Hours market")
+        if not resumed:
+            self._load_brief(args)
+        self.wake = threading.Event()
+        self.alive = True
+        threading.Thread(target=self._worker, daemon=True).start()
+
+    def _load_brief(self, args):
+        brief, goal = _first(args, "brief", "owner_brief", default={}), _first(args, "goal", default=None)
+        self.store.set("session:brief", brief)
+        from .policy import amounts
+        self.store.set("brief:prices", sorted(amounts(brief if isinstance(brief, str) else json.dumps(brief))))
+        self.engine.memory.remember("business", "brief", json.dumps(brief)[:4000], source="start_session brief")
+        if goal:
+            self.engine.memory.remember("business", "goal", json.dumps(goal)[:1000], source="start_session goal")
+        trace.record(self.store, "start_session", "engine", "brief_loaded",
+                     f"brief keys {list(brief) if isinstance(brief, dict) else type(brief).__name__}; goal {bool(goal)}")
+
+    def log_raw(self, raw):
+        """Every event as it came, for mapping shapes after a run (state/ is never committed)."""
+        try:
+            with open(self.dir / "events_raw.jsonl", "a") as f:
+                f.write(json.dumps(raw)[:8000] + "\n")
+        except (TypeError, ValueError, OSError):
+            pass
+
+    def bootstrap(self):
+        """Once per session: take the people the market's directory lists, when it has one."""
+        if self.store.get("session:bootstrapped"):
+            return
+        try:
+            people = self.services.list_prospects()
+        except Exception as e:
+            trace.record(self.store, "bootstrap", "engine", "directory_failed", str(e)[:300])
+            return  # tried again on the next pass
+        for x in people:
+            pid = _first(x, "id", "person_id", "prospect_id", "contact_id", "email")
+            if not pid:
+                continue
+            data = {k: v for k, v in x.items() if isinstance(v, (str, int, float))}
+            data["prospect"] = str(pid)
+            data.setdefault("source", "market directory")
+            self.engine.deliver({"event_id": f"dir:{pid}", "kind": "prospect.new", "virtual_ms": None, "data": data})
+        self.store.set("session:bootstrapped", True)
+        trace.record(self.store, "bootstrap", "engine", "directory_read", f"{len(people)} people listed")
+
+    def _worker(self):
+        while self.alive:
+            self.wake.wait(5)
+            self.wake.clear()
+            try:
+                if self.id not in ("unassigned",):
+                    self.bootstrap()
+                self.engine.process()
+            except Exception as e:
+                trace.record(self.store, "worker", "engine", "process_error", str(e)[:300])
+
+
+class FrontDoor:
+    def __init__(self):
+        self.sessions = {}
+        self.lock = threading.Lock()
+        self.latest = None
+        base = config.STATE_DIR / "sessions"
+        for f in sorted(base.glob("*/session.json"), key=lambda f: f.stat().st_mtime) if base.exists() else []:
+            try:  # a restart resumes every session from its store
+                self.sessions[f.parent.name] = Session(f.parent.name, json.loads(f.read_text()), resumed=True)
+                self.latest = f.parent.name
+            except Exception as e:
+                print("could not resume session", f.parent.name, e)
+
+    def tools(self):
+        return ["describe", "start_session", "deliver", "status", "stop"]
+
+    def handle(self, tool, args):
+        args = args or {}
+        if tool == "describe":
+            return {"contract": CONTRACT["id"], "contract_version": "1", "name": "operator-agent", "version": VERSION,
+                    "tools": self.tools(), "ok": True}
+        if tool == "start_session":
+            sid = str(_first(args, "session_id", "run_id", "id", default="default"))
+            with self.lock:
+                if sid not in self.sessions:  # a repeated start_session returns the same session
+                    self.sessions[sid] = Session(sid, args)
+                self.latest = sid
+            return {"accepted": True, "session_id": sid}
+        sess = self._session(args)
+        if tool == "deliver":
+            if sess is None:  # never refuse an event: keep it in a holding session so nothing is lost
+                with self.lock:
+                    sess = self.sessions.setdefault("unassigned", Session("unassigned", {}))
+            events = args.get("events") or [args.get("event") or args]
+            results = []
+            for raw in events:
+                sess.log_raw(raw)
+                ev = normalise(raw)
+                if ev["kind"] == "stop":
+                    sess.engine.stop("stop event delivered")
+                res = sess.engine.deliver(ev)
+                results.append(res)
+            sess.wake.set()
+            dup = all(r["duplicate"] for r in results)
+            # accepted now, acted on by the session's worker: "deferred" in the contract's words
+            # the same answer for a repeat: the contract retries with the same event id
+            return {"event_id": results[0]["event_id"] if results else None, "status": DELIVER_STATUS}
+        if tool == "status":
+            if not sess:
+                return {"state": "idle", "healthy": True}
+            st = sess.engine.status()
+            return {"state": "stopped" if st["kill_switch"] else "running", "healthy": True,
+                    "session_id": sess.id, "summary": json.dumps({k: st[k] for k in ("pipeline", "goal", "events", "cost_today_usd")})[:2000]}
+        if tool == "stop":
+            if sess:
+                sess.engine.stop(_first(args, "reason", default="stop signal"))
+            for s in self.sessions.values():
+                s.engine.stop("stop signal")
+            return {"stopped": True}
+        raise ValueError(f"unknown tool {tool}")
+
+    def _session(self, args):
+        sid = _first(args, "session_id", "run_id", "_run_id", default=None)
+        if sid and str(sid) in self.sessions:
+            return self.sessions[str(sid)]
+        if self.latest in self.sessions:
+            return self.sessions[self.latest]
+        return None

@@ -1,0 +1,51 @@
+{
+  "id": "conversation",
+  "role": "Reads each reply, records what the person said, applies a stop request, then answers, quotes, books or hands to the owner.",
+  "version": "1.0.0",
+  "model": null,
+  "tools": [
+    "classify_reply",
+    "draft_answer"
+  ],
+  "context": {
+    "sources": [
+      {
+        "source": "owner.rules",
+        "budget_chars": 1400
+      },
+      {
+        "source": "product.offer",
+        "budget_chars": 1800
+      },
+      {
+        "source": "prospect.profile",
+        "budget_chars": 400
+      },
+      {
+        "source": "prospect.memory",
+        "budget_chars": 1200
+      },
+      {
+        "source": "prospect.thread",
+        "budget_chars": 900,
+        "last_n": 2
+      },
+      {
+        "source": "event.text",
+        "budget_chars": 1500
+      }
+    ],
+    "total_budget_chars": 7500,
+    "commitments": true
+  },
+  "writes": [
+    "memory:prospect",
+    "outbox (answer, quote, booking, handoff)"
+  ],
+  "kept_out": [
+    "kill switch",
+    "policy tiers",
+    "other prospects' memory",
+    "tools of any kind"
+  ]
+}
