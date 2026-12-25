@@ -2,7 +2,7 @@
   "id": "delivery-harness",
   "name": "Delivery harness",
   "status": "active",
-  "pitch": "A delivery harness that turns a written order into a tested, released change, through a gate the builder cannot see.",
+  "pitch": "A delivery harness that turns a written order into a built, checked and released change. The gate that checks it is hidden from the builder.",
   "prices": [
     {
       "amount": 450,
@@ -14,8 +14,8 @@
   "evidence": [
     {
       "id": "ev-h1",
-      "claim": "In its Week 2 run the harness made 10 accepted releases of one product (5 builds, 5 changes), each through its test gate.",
-      "file": "week2-/harness/RESULTS.md (Per product release)"
+      "claim": "In its Week 2 run the harness released 10 versions of one product (5 builds, 5 changes). Its gate checked every version; between 62% and 77% of the checks passed, and each failing check is on record.",
+      "file": "week2-/harness/RESULTS.md (Per product release), week2-/harness/releases.jsonl"
     },
     {
       "id": "ev-h2",
@@ -43,7 +43,8 @@
       "mobile apps (iOS or Android)",
       "work in a stack the harness has not been tested on without a scoping call first",
       "hardware or embedded systems",
-      "fixed delivery dates before a scoping call"
+      "fixed delivery dates before a scoping call",
+      "a release with every gate check passing, which it has not shown yet"
     ],
     "signals": {
       "mobile apps (iOS or Android)": [
@@ -68,6 +69,14 @@
         "fixed date",
         "by the end of",
         "deadline guaranteed"
+      ],
+      "a release with every gate check passing, which it has not shown yet": [
+        "bug free",
+        "no bugs",
+        "zero defects",
+        "every test passes",
+        "all tests pass",
+        "100 percent"
       ]
     }
   },
