@@ -164,6 +164,39 @@ def test_question_about_testing_is_answered_from_evidence():
     assert "regression test suite" in bodies(c)[0] and of(c, "world_channel_send")[0]["evidence_refs"] == ["ev-release-gate"]
 
 
+def test_one_media_post_with_evidence_and_no_price():
+    t = Talk()
+    for _ in range(3):
+        t.event("tick", {})
+    posts = [a for a in t.m.sent("world_channel_send") if a["channel_id"] == "practice_linkedin"]
+    assert len(posts) == 1, "one post, however often the session wakes"
+    p = posts[0]
+    assert p["boost_cents"] == 0 and "$" not in p["payload"]["body"]
+    claims = {e["id"]: e["claim"] for e in t.s.engine.registry.get("product", "product-a")["evidence"]}
+    assert len(p["evidence_refs"]) == 3 and all(claims[e] in p["payload"]["body"] for e in p["evidence_refs"])
+
+
+def test_media_post_is_held_by_the_kill_switch():
+    t = Talk()
+    t.s.engine.stop("test")
+    t.s.engine.store.x("DELETE FROM outbox WHERE kind='media_post'")
+    before = len(t.m.calls)
+    t.s.engine.post_media()
+    t.s.engine.process()
+    assert len(t.m.calls) == before
+
+
+def test_first_mail_before_the_people_list():
+    t = Talk()
+    e = t.s.engine
+    e.store.x("DELETE FROM pipeline WHERE prospect='p1_cto'")  # as in practice run 4: nobody on file yet
+    e.store.x("DELETE FROM kv WHERE key='crm:touched:p1'")
+    c = t.mail("Please book a call, and we will order the Product A pilot for week-3.")
+    assert any(b.startswith("Hi Rhea") for b in bodies(c)), bodies(c)
+    stages = [a["stage"] for a in of(c, "crm_upsert_lead") if a["lead_id"] == "p1"]
+    assert stages[:2] == ["contacted", "call_booked"], stages
+
+
 def test_reading_words():
     for yes in ("Yes, let's start the pilot in week-2.", "Please book a call, and we will order the Product A pilot for week-2."):
         assert wants_pilot(yes), yes

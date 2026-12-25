@@ -23,7 +23,7 @@ from .registries import Registry
 from .services import TransientError
 
 EMAIL_KINDS = {"first_touch", "followup", "answer", "quote", "booking", "ack"}
-OUTBOUND_KINDS = EMAIL_KINDS | {"pilot_order"}
+OUTBOUND_KINDS = EMAIL_KINDS | {"pilot_order", "media_post"}
 FINAL_STAGES = {"call_booked", "declined", "opted_out", "handed_to_owner", "pilot_ordered", "not_a_fit"}
 
 
@@ -155,6 +155,11 @@ class Engine:
     def ensure_prospect(self, pid, d):
         self.store.x("INSERT OR IGNORE INTO pipeline(prospect,company,name,email,role,stage,updated_ms) VALUES(?,?,?,?,?,?,?)",
                      pid, d.get("company"), d.get("name"), d.get("email"), d.get("role"), "new", self.store.now_ms())
+        # a mail can arrive before the people list is read: fill what is still missing, never overwrite
+        known = self.services.person_fields(pid) if hasattr(self.services, "person_fields") else {}
+        vals = [d.get(k) or known.get(k) for k in ("company", "name", "email", "role")]
+        self.store.x("UPDATE pipeline SET company=COALESCE(company,?), name=COALESCE(name,?), email=COALESCE(email,?), "
+                     "role=COALESCE(role,?) WHERE prospect=?", *vals, pid)
 
     def set_stage(self, pid, stage, reason):
         cur = self.store.one("SELECT stage FROM pipeline WHERE prospect=?", pid)
@@ -258,7 +263,23 @@ class Engine:
             self.handoff(task, pid, f"a {kind} was blocked by policy: {'; '.join(problems)[:160]}")
         return mid
 
+    def post_media(self):
+        """One evidence-only post per session on the market's LinkedIn page (rule R9): no price, no paid boost."""
+        chan = self.services.media_channel() if hasattr(self.services, "media_channel") else None
+        product = self.registry.get("product", self.default_product()) if chan else None
+        ev = ((product or {}).get("evidence") or [])[:3]
+        if not ev:
+            return None
+        body = (f"{product['name']}: {product.get('pitch', '')}\n\nWhat we can show:\n" + "\n".join(f"- {e['claim']}" for e in ev)
+                + "\n\nMessage us to book a 20-minute call.")
+        return self.enqueue({"task_id": f"media:{chan}", "trigger": "bootstrap"}, "media_post", f"media:{chan}",
+                            {"channel": chan, "subject": product["name"], "body": body, "product": product["id"],
+                             "product_version": product["_version"],
+                             "claims": [{"text": e["claim"], "evidence_id": e["id"]} for e in ev]})
+
     def handoff(self, task, pid, reason, final=True):
+        if str(pid).startswith("media:"):  # a post has no person behind it: nothing to hand over, only to record
+            return trace.record(self.store, task.get("trigger"), "engine", "media_post_dropped", reason[:300])
         mid = h(task.get("task_id"), "handoff", reason[:40])
         self.store.x("INSERT OR IGNORE INTO outbox(msg_id,task_id,kind,prospect,payload,tier,status,reason,created_ms) "
                      "VALUES(?,?,?,?,?,?,?,?,?)", mid, task.get("task_id"), "handoff", pid,
@@ -285,7 +306,7 @@ class Engine:
         slot = slots[0]
         p = self.store.one("SELECT name FROM pipeline WHERE prospect=?", pid) or {}
         self.enqueue(task, "booking", pid, {"slot": slot, "subject": "Call booked",
-                                            "body": f"Hi {(p.get('name') or '').split(' ')[0]}, I have booked a call with the owner for {slot}. "
+                                            "body": f"Hi {(p.get('name') or 'there').split(' ')[0]}, I have booked a call with the owner for {slot}. "
                                                     "Reply if another time suits you better."})
 
     def _request_approvals(self):
@@ -406,6 +427,9 @@ class Engine:
             ref = self.services.send_mail(prospect.get("email") or r["prospect"], payload.get("subject", ""),
                                           payload.get("body", ""), key=r["msg_id"], prospect=r["prospect"], evidence=evidence)
             return ref
+        if k == "media_post":
+            return self.services.post_media(payload["channel"], payload["subject"], payload["body"], key=r["msg_id"],
+                                            evidence=[c["evidence_id"] for c in payload["claims"]])
         if k == "pilot_order":
             order = dict(payload["order"])
             if r["approval_ref"] and r["approval_ref"] != r["msg_id"]:
@@ -438,6 +462,12 @@ class Engine:
 
     # --------------------------------------------------------------- scheduler
     def schedule_followups(self, event):
+        if hasattr(self.services, "channel_metrics"):
+            try:  # what the sends have earned so far, kept in the trace
+                trace.record(self.store, f"tick:{event['event_id']}", "engine", "channel_metrics",
+                             json.dumps(self.services.channel_metrics())[:3000])
+            except Exception as e:
+                trace.record(self.store, f"tick:{event['event_id']}", "engine", "channel_metrics_failed", str(e)[:200])
         rules = (self.registry.get("owner") or {}).get("rules", {})
         gap = int(rules.get("min_gap_hours", 48)) * 3_600_000
         max_t = int(rules.get("max_touches", 3))

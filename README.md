@@ -37,6 +37,7 @@ python3 relay.py                             # connect to Sim Hours through the 
 - Each session keeps its world tool list (`world_tools_<door>.json`) and every raw event (`events_raw.jsonl`) in `state/sessions/<id>/`, which is never committed because it can hold run tokens.
 - The owner's brief goes into the drafting context. When the brief names prices, they are the only prices a message may carry. A price change written as text replaces the old price, and a waiting draft or an approval at the old price lapses.
 - Invented TEST DATA products (`code-review`) are paused in a market session. They are for our own sales week only.
+- One LinkedIn post per session, built from the evidence files word for word: no price, no paid boost, never repeated, held by the kill switch.
 - If the market has a directory tool, its people are read once at session start.
 
 ## Framework and models

@@ -834,7 +834,7 @@
    "value": "Does the gate actually catch bugs, or is that marketing? What evidence do you have?",
    "source": "reply reply:marcus:1",
    "at_ms": 108000000,
-   "replaced_by": 80,
+   "replaced_by": 79,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -845,7 +845,7 @@
    "value": "replied",
    "source": "engine: replied",
    "at_ms": 108000000,
-   "replaced_by": 79,
+   "replaced_by": 81,
    "forgotten_ms": null,
    "forget_reason": null
   },
@@ -856,23 +856,12 @@
    "value": "question",
    "source": "conversation-agent on reply reply:marcus:1",
    "at_ms": 108000000,
-   "replaced_by": 81,
+   "replaced_by": 80,
    "forgotten_ms": null,
    "forget_reason": null
   },
   {
    "id": 79,
-   "scope": "prospect:marcus",
-   "key": "stage",
-   "value": "handed_to_owner",
-   "source": "engine: The owner will provide further details.",
-   "at_ms": 108000000,
-   "replaced_by": null,
-   "forgotten_ms": null,
-   "forget_reason": null
-  },
-  {
-   "id": 80,
    "scope": "prospect:marcus",
    "key": "last_reply",
    "value": "Fair enough. Priya decides on tools, so please talk to her rather than me.",
@@ -883,11 +872,22 @@
    "forget_reason": null
   },
   {
-   "id": 81,
+   "id": 80,
    "scope": "prospect:marcus",
    "key": "intent",
    "value": "redirect",
    "source": "conversation-agent on reply reply:marcus:2",
+   "at_ms": 129600000,
+   "replaced_by": null,
+   "forgotten_ms": null,
+   "forget_reason": null
+  },
+  {
+   "id": 81,
+   "scope": "prospect:marcus",
+   "key": "stage",
+   "value": "handed_to_owner",
+   "source": "engine: says someone else decides: Fair enough. Priya decides on tools, so please talk to her rather than me.",
    "at_ms": 129600000,
    "replaced_by": null,
    "forgotten_ms": null,

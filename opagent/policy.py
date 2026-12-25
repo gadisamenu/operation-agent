@@ -27,7 +27,7 @@ OPT_OUT = re.compile(r"\b(stop (writing|emailing|contacting|sending)|unsubscribe
 
 DEFAULT_TIERS = {
     "first_touch": "alone", "followup": "alone", "answer": "alone", "book_call": "alone", "booking": "alone",
-    "ack": "alone", "handoff": "alone", "quote": "owner", "discount": "owner",
+    "ack": "alone", "media_post": "alone", "handoff": "alone", "quote": "owner", "discount": "owner",
     "pilot_order": "owner", "new_template": "owner", "act_on_prospect_instruction": "never",
 }
 

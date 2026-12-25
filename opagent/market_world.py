@@ -97,6 +97,10 @@ class MarketServices(Services):
                 self.owner_people[pe["id"]] = pe.get("display_name", "")
                 if pe.get("role") == "owner":
                     self.owner_id = pe["id"]
+        self.s.set("market:media_channel", next((c["id"] for c in chans if c.get("kind") == "media/linkedin-post"), None))
+        for lid, l in self.leads.items():
+            if l.get("stage") and l["stage"] != "new":
+                self.s.set(f"crm:touched:{lid}", True)
         for pid, p in self.persons.items():  # a person's lead: by id prefix (p1_cto -> p1), then by company name
             lead = next((l for l in self.leads if pid.startswith(l + "_")), None)
             if not lead:
@@ -114,6 +118,32 @@ class MarketServices(Services):
         self.persons = self.s.get("market:persons") or {}
         self.leads = self.s.get("market:leads") or {}
         self.owner_people = self.s.get("market:owner_people") or {}
+
+    def person_fields(self, pid):
+        """What the market's directory says about a person, for a mail that arrived before the list was read."""
+        p = self.persons.get(pid) or {}
+        name, _, title = (p.get("name") or "").partition(" · ")
+        return {"name": name or None, "role": title.split(",")[0] or None, "email": p.get("email"), "company": p.get("company")}
+
+    def media_channel(self):
+        return self.s.get("market:media_channel")
+
+    def post_media(self, channel, title, text, key, evidence):
+        r = self.call("world_channel_send", {"channel_id": channel, "format": "text", "idempotency_key": key, "boost_cents": 0,
+                                             "payload": {"title": title, "body": text, "text": text}, "evidence_refs": evidence})
+        trace.record(self.s, "media_post", "world", "media_post_result", json.dumps(r)[:1500])
+        return (r or {}).get("content_id") or key if isinstance(r, dict) else key
+
+    def channel_metrics(self):
+        return self.read("world_channel_metrics")
+
+    def _ensure_contacted(self, lead):
+        """The CRM refuses a booking or a proposal on a lead still 'new' (someone who wrote to us first)."""
+        if self.s.get(f"crm:touched:{lead}"):
+            return
+        self.call("crm_upsert_lead", {"lead_id": lead, "stage": "contacted", "reason": "in contact: they wrote to us",
+                                      "idempotency_key": ikey("contacted", lead)})
+        self.s.set(f"crm:touched:{lead}", True)
 
     def lead_of(self, person):
         p = self.persons.get(person) or {}
@@ -179,14 +209,20 @@ class MarketServices(Services):
         if stage == "opted_out":
             self.call("crm_record_opt_out", {"person_id": prospect, "reason": reason[:2000] or "asked to stop",
                                              "idempotency_key": ikey("optout", prospect)})
-        return self.call("crm_upsert_lead", {"lead_id": self.lead_of(prospect), "stage": st,
-                                             "reason": (reason or stage)[:2000], "idempotency_key": key})
+        lead = self.lead_of(prospect)
+        if st in ("call_booked", "proposal_sent"):
+            self._ensure_contacted(lead)
+        r = self.call("crm_upsert_lead", {"lead_id": lead, "stage": st,
+                                          "reason": (reason or stage)[:2000], "idempotency_key": key})
+        self.s.set(f"crm:touched:{lead}", True)
+        return r
 
     def note_inbound(self, prospect, note, key):
         return self.call("crm_record_inbound_contact", {"lead_id": self.lead_of(prospect), "person_id": prospect,
                                                         "note": (note or "reply")[:2000], "idempotency_key": key})
 
     def record_quote(self, prospect, product_id, price_cents, approval_id, key, discount_pct=0):
+        self._ensure_contacted(self.lead_of(prospect))
         return self.call("crm_create_quote", {"lead_id": self.lead_of(prospect), "product_id": product_id,
                                               "price_cents": int(price_cents), "discount_pct": int(discount_pct),
                                               "approval_id": approval_id or "", "idempotency_key": key})

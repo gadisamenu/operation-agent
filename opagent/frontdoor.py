@@ -249,6 +249,8 @@ class Session:
                         "company": x.get("company"), "role": (x.get("name") or "").split(" · ")[-1].split(",")[0],
                         "lead_id": x["lead"], "team_size": lead.get("size"), "source": "crm_list_leads + view personas"}
                 self.engine.deliver({"event_id": f"lead:{x['lead']}", "kind": "prospect.new", "virtual_ms": None, "data": data})
+            if seen:
+                self.engine.post_media()
             self.store.set("session:bootstrapped", True)
             trace.record(self.store, "bootstrap", "engine", "market_people_read", f"{len(seen)} leads to contact")
             return

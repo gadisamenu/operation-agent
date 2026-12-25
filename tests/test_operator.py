@@ -1,9 +1,11 @@
 """Tests of the front door and the engine against a fake world door (no model: templates only).
 
-    python3 -m pytest -q tests     or     python3 tests/test_operator.py
+    python3 tests/test_operator.py            all, each in its own process
+    python3 tests/test_operator.py <name>     one
 """
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -166,7 +168,7 @@ def test_practice_market_end_to_end():
     assert s.engine.registry.get("product", "delivery-harness")["status"] == "paused"
     assert {a["persona_id"] for a in m.asked} >= {"p_owner"}, "the owner's people are asked"
     first = m.sent("world_channel_send")
-    assert len(first) == 3 and {a["channel_id"] for a in first} == {"p1_cto_email", "p2_ops_email", "p3_sec_email"}
+    assert sorted(a["channel_id"] for a in first) == ["p1_cto_email", "p2_ops_email", "p3_sec_email", "practice_linkedin"]
     ev = lambda eid, lead, person, body: fd.handle("deliver", {"run_id": "t7", "kind": "mail.received", "event_id": eid,
                                                               "virtual_now": "2026-12-23T09:00:00Z",
                                                               "payload": {"body": body, "lead_id": lead, "from_person": person, "subject": "x"}})
@@ -180,7 +182,7 @@ def test_practice_market_end_to_end():
         if m.sent("calendar_book_call"):
             break
     assert [a for a in m.sent("crm_record_opt_out") if a["person_id"] == "p2_ops"], "opt-out recorded per person"
-    assert not [a for a in m.sent("world_channel_send")[3:] if a["channel_id"] == "p2_ops_email"], "nothing after the opt-out"
+    assert not [a for a in m.sent("world_channel_send")[len(first):] if a["channel_id"] == "p2_ops_email"], "nothing after the opt-out"
     assert [a for a in m.sent("crm_upsert_lead") if a["lead_id"] == "p3" and a["stage"] == "handed_to_owner"], "air-gap ask handed off"
     assert len(m.sent("calendar_book_call")) == 1, "one booking, after the calendar outage"
     assert not m.sent("teamchat_request_approval"), "an order at the price in force needs no owner approval here"
@@ -203,7 +205,17 @@ def test_practice_market_end_to_end():
 
 
 if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("PASS", name)
+    names = [n for n in list(globals()) if n.startswith("test_")]
+    if len(sys.argv) > 1:
+        globals()[sys.argv[1]]()
+        sys.exit(0)
+    failed, todo, running = 0, list(names), []
+    while todo or running:  # four at a time: each process has its own store and fake world
+        while todo and len(running) < 4:
+            n = todo.pop(0)
+            running.append((n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
+        n, p = running.pop(0)
+        out = p.communicate()[0]
+        print("PASS" if p.returncode == 0 else "FAIL", n, "" if p.returncode == 0 else "\n" + out[-900:])
+        failed += p.returncode != 0
+    sys.exit(1 if failed else 0)
