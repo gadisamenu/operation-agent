@@ -59,7 +59,8 @@ class Talk:
 
 
 def of(calls, name):
-    return [a for n, a in calls if n == name]
+    """Calls of one tool; the session's one LinkedIn post is not a message to a client, so it is left out here."""
+    return [a for n, a in calls if n == name and a.get("channel_id") != "practice_linkedin"]
 
 
 def bodies(calls):
