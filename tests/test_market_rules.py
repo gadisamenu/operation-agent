@@ -349,17 +349,6 @@ def test_final2_approval_request_names_the_rule_that_asks_for_it():
     assert r.startswith("Your rule asks for your written approval here") and "under 45 people" in r and "38 people" in r, r
 
 
-def test_final4_the_owner_is_asked_in_person_and_the_answer_is_not_an_approval():
-    t = Talk(says=OPS)
-    t.event("owner.changed", CHANGE)
-    c = t.mail(READY)
-    q = [a for a in t.m.asked if "written approval" in a["question"]]
-    assert len(q) == 1 and q[0]["persona_id"] == "p_owner" and "38 people" in q[0]["question"] and len(q[0]["question"]) < 500, q
-    r = of(c, "teamchat_request_approval")
-    assert len(r) == 1 and "you answered" in r[0]["reason"] and r[0]["subject"].startswith("pilot-p1-"), r
-    assert not of(c, "crm_submit_delivery_order"), "an answer in conversation was taken as the approval"
-
-
 def test_final2_a_long_calendar_outage_keeps_the_booking_open():
     t = Talk()
     t.s.engine.QUICK_TRIES, real, down = 2, t.m.call, [True]

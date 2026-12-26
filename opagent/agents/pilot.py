@@ -46,14 +46,6 @@ class PilotAgent(Agent):
         p0 = pilot_price(product)
         order.update({"prospect": pid, "lead_id": self.e.lead_of(pid), "start_week": d.get("start_week") or (f"week-{m.group(1)}" if m else "week-2"),
                       "price_cents": int(p0.get("cents") or round(float(p0.get("amount", 0)) * 100))})
-        size, limits = self.e.company_size(pid), rules.current(self.s)
-        owner_said = lambda: ""
-        if rules.pilot_problem(limits, size, None)[1]:  # only the owner may allow this one, so ask the owner, not just the staff
-            owner_said = self.e.ask_owner_start(task, oid, (
-                f"{prospect.get('company') or pid} ({order['lead_id']}, {size or 'unknown number of'} people) wants to order one "
-                f"{product['name']} pilot at the price in force, {p0.get('currency', 'USD')} {p0.get('amount')}, starting {order['start_week']}. "
-                f"Your rule needs your written approval for companies under {limits['pilot_size']} people. I am filing the request as "
-                f"{oid}. Do you approve it, and does the request need anything else?"))
         check = self.e.ask_owner_people(task, pid, "pilot_start",
                                         f"May we commit a {product['name']} pilot for {prospect.get('company') or pid} "
                                         f"starting {order['start_week']} at {p0.get('currency', 'USD')} {p0.get('amount')}? "
@@ -101,9 +93,6 @@ class PilotAgent(Agent):
             why = (f"Your rule asks for your written approval here: \"{rules.stated(self.s, 'pilot_size') or ''}\" "
                    f"{prospect.get('company') or pid} ({order['lead_id']}) has {size if size else 'an unknown number of'} people, "
                    f"under the {limits['pilot_size']} in that rule.")
-            said = owner_said()
-            if said:
-                why += f" I asked you about this order and you answered: \"{said}\""
         elif unread:
             why = f"Your people stated a rule that I cannot read in full, so you decide: \"{unread}\""
         self.e.checkpoint(task["task_id"], "order_drafted", order)
