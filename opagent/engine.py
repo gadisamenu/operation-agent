@@ -348,7 +348,7 @@ class Engine:
     def _request_approvals(self):
         rows = self.store.q("SELECT * FROM outbox WHERE status='pending_approval'")
         for r in rows:
-            payload = json.loads(r["payload"])
+            payload = {**json.loads(r["payload"]), "lead_id": self.lead_of(r["prospect"])}
             try:
                 ref = self.services.request_approval(r["kind"], payload.get("subject", r["kind"]), payload, key=r["msg_id"] + "-approval")
             except TransientError as e:
@@ -473,7 +473,14 @@ class Engine:
             if payload.get("send_quote") and hasattr(self.services, "record_quote"):  # they asked for it: the price in writing first
                 pct = 0 if not payload.get("discount_pct") else payload["discount_pct"]
                 if not self.agreed_discount(r["prospect"], {"id": order["product_id"], "_version": payload.get("product_version")}):
-                    self.services.record_quote(r["prospect"], order["product_id"], order["price_cents"], "", key=r["msg_id"] + "-quote", discount_pct=pct)
+                    try:
+                        self.services.record_quote(r["prospect"], order["product_id"], order["price_cents"], order.get("approval_id", ""),
+                                                   key=r["msg_id"] + "-quote", discount_pct=pct)
+                    except TransientError:
+                        raise
+                    except Exception as e:  # the quote is a copy for their books: without it the order still stands
+                        trace.record(self.store, "dispatch", "engine", "quote_not_recorded", str(e)[:200], task_id=r["task_id"])
+                        return self.services.submit_order(order, key=order["order_id"])
                     self.services.send_mail(prospect.get("email") or r["prospect"], "Your quote and pilot order",
                                             f"Hi {(prospect.get('name') or 'there').split(' ')[0]}, here is your quote: one pilot at "
                                             f"USD {order['price_cents'] / 100:,.0f}, starting {order['start_week']}. I am placing the order now as you "

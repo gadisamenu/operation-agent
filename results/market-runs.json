@@ -91,6 +91,20 @@
    "score": 100,
    "run_id": "01a2b152-25ca-7375-afea-b183bdab0085",
    "note": "the owner is now asked in person about an exception; this market has no such exception, so the run does not test it"
+  },
+  {
+   "name": "Practice 10",
+   "commit": "85d04a7",
+   "score": 100,
+   "run_id": "01a2b2cc-2296-761b-9b9d-0a22e6071887",
+   "note": "same code again, to check the connection before the next graded attempt"
+  },
+  {
+   "name": "Graded 5",
+   "commit": "85d04a7",
+   "score": 85,
+   "run_id": "01a2b2d9-14b2-7214-ad1c-32098bfde0f3",
+   "note": "20 of 22 end states right; one event not answered in time during a connection drop; the owner refused the approval again (FAILURES.md)"
   }
  ],
  "commits": "The last commit before each run started (UTC start time from Sim Hours against git commit times). The hashes are those after the history rewrite of 26 December, see CLAIMS.md."

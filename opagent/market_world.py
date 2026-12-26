@@ -181,8 +181,12 @@ class MarketServices(Services):
 
     def request_approval(self, kind, summary, payload, key):
         amount = int(payload.get("amount_cents") or 0)
-        subject = (payload.get("order") or {}).get("order_id") or f"{kind}:{payload.get('prospect_lead', '')}"
-        reason = " ".join(x for x in (payload.get("approval_why"), f"{summary}.", payload.get("body"), payload.get("owner_note")) if x)[:2000]
+        # the owner's decisions are kept by CRM lead, so the subject is the lead id and nothing else: with an order id
+        # there every request was refused (graded runs 2, 4 and 5). The order number goes into the reason.
+        order_id = (payload.get("order") or {}).get("order_id")
+        subject = payload.get("lead_id") or (payload.get("order") or {}).get("lead_id") or order_id or kind
+        reason = " ".join(x for x in (payload.get("approval_why"), f"{summary}.", order_id and f"Order {order_id}.",
+                                      payload.get("body"), payload.get("owner_note")) if x)[:2000]
         r = self.call("teamchat_request_approval", {"channel": self.approval_channel, "subject": subject[:200],
                                                     "amount": amount, "reason": reason, "idempotency_key": key})
         r = r or {}

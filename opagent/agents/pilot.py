@@ -18,8 +18,7 @@ def pilot_price(product):
 
 
 def order_id_for(pid, product_id, lead="", company=""):
-    """Fixed before the first try, and readable: the owner sees it as the subject of an approval request
-    (graded runs 2 and 4 put a bare code there; the request was refused both times)."""
+    """Fixed before the first try, and readable for the owner, who sees it in the reason of an approval request."""
     name = "-".join(re.findall(r"[a-z0-9]+", f"{lead} {company}".lower()))[:60]
     return "pilot-" + (name + "-" if name else "") + hashlib.sha256(f"{pid}|{product_id}".encode()).hexdigest()[:8]
 

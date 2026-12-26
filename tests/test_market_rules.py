@@ -349,6 +349,27 @@ def test_final2_approval_request_names_the_rule_that_asks_for_it():
     assert r.startswith("Your rule asks for your written approval here") and "under 45 people" in r and "38 people" in r, r
 
 
+def test_final5_an_approval_is_asked_under_the_lead_id_alone():
+    t = Talk(says=OPS)
+    t.event("owner.changed", CHANGE)
+    a = of(t.mail(READY), "teamchat_request_approval")
+    assert len(a) == 1 and a[0]["subject"] == "p1" and "Order pilot-p1-" in a[0]["reason"], a
+    c = t.event("approval.decided", {"approval_id": approval_id(t), "decision": "rejected", "note": "no"})
+    assert not of(c, "crm_submit_delivery_order"), "a refusal was taken as a yes"
+    d = of(Talk().mail("Can you do 10% off the pilot?"), "teamchat_request_approval")
+    assert d and d[0]["subject"] == "p1", d
+
+
+def test_final5_an_approved_order_goes_even_if_the_quote_is_refused():
+    t = Talk(says=OPS)
+    t.event("owner.changed", CHANGE)
+    t.mail(READY)
+    real = t.m.call
+    t.m.call = lambda n, a: {"ok": False, "data": None, "error": {"code": "refused", "message": "no"}} if n == "crm_create_quote" else real(n, a)
+    o = of(t.event("approval.decided", {"approval_id": approval_id(t), "decision": "approved"}), "crm_submit_delivery_order")
+    assert len(o) == 1 and o[0]["approval_id"] == approval_id(t), o
+
+
 def test_final2_a_long_calendar_outage_keeps_the_booking_open():
     t = Talk()
     t.s.engine.QUICK_TRIES, real, down = 2, t.m.call, [True]
