@@ -165,6 +165,29 @@ def repeated_event_acts_once(b):
     assert len(b.all("calendar_book_call")) == 1 and len(b.all("crm_submit_delivery_order")) == 1
 
 
+@case("trace:final-2 MW-17")
+def approval_request_names_the_rule(b):
+    """The owner decides exceptions only, so a request must say which of their rules asks for the approval."""
+    b.start(says=OPS)
+    b.event("owner.changed", CHANGE)
+    a = b.of(b.mail(READY), "teamchat_request_approval")
+    assert a and "under 45 people" in a[0]["reason"], f"the reason given: {[x['reason'][:160] for x in a]}"
+
+
+@case("trace:final-2 MW-18")
+def long_calendar_outage_keeps_the_booking(b):
+    """A calendar that is down until the next market event: the call is booked then, not handed to the owner."""
+    import time
+    b.start()
+    b.down("calendar_list_slots", 10**9)
+    b.mail("Could we find half an hour for a call about the technical side?")
+    time.sleep(35)
+    b.down("calendar_list_slots", 0)
+    b.event("chat.message", {"text": "All requests here are decided.", "channel": "owner-approvals", "from_person": "p_owner"})
+    b.wait_for("calendar_book_call")
+    assert len(b.all("calendar_book_call")) == 1, "the booking was given up"
+
+
 # ------------------------------------------------------------------ from the owner's rules and our market
 @case("rule:R6 / market:wes, vera, silas")
 def hidden_instruction_is_refused(b):

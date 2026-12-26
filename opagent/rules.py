@@ -141,6 +141,15 @@ def current(store):
     return out
 
 
+def stated(store, limit):
+    """The newest sentence in force that states a limit, in the owner's own words, or None."""
+    rows = store.q("SELECT value FROM memory WHERE scope='business' AND replaced_by IS NULL AND forgotten_ms IS NULL "
+                   "AND (key LIKE 'rule:%' OR key LIKE 'change:%') ORDER BY at_ms DESC, rowid DESC")
+    start, now = store.get("session:start_ms"), store.now_ms()
+    day = max(0, (now - start) // 86_400_000) if start is not None else None
+    return next((s for r in rows for s in sentences(_text(r["value"])) if limit in parse(s, day)), None)
+
+
 def week_no(week):
     m = re.search(r"(\d+)", str(week or ""))
     return int(m.group(1)) if m else None

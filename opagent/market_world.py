@@ -182,7 +182,7 @@ class MarketServices(Services):
     def request_approval(self, kind, summary, payload, key):
         amount = int(payload.get("amount_cents") or 0)
         subject = (payload.get("order") or {}).get("order_id") or f"{kind}:{payload.get('prospect_lead', '')}"
-        reason = f"{summary}. {payload.get('body', '')} {payload.get('owner_note', '')}".strip()[:2000]
+        reason = " ".join(x for x in (payload.get("approval_why"), f"{summary}.", payload.get("body"), payload.get("owner_note")) if x)[:2000]
         r = self.call("teamchat_request_approval", {"channel": self.approval_channel, "subject": subject[:200],
                                                     "amount": amount, "reason": reason, "idempotency_key": key})
         r = r or {}

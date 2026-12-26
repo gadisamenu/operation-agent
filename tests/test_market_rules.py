@@ -342,6 +342,40 @@ def test_our_own_owner_has_ten_rules_each_with_owner_and_scope():
     assert len(ids) >= 10 and all(o["rules_meta"][i]["owner"] and o["rules_meta"][i]["scope"] for i in ids)
 
 
+def test_final2_approval_request_names_the_rule_that_asks_for_it():
+    t = Talk(says=OPS)
+    t.event("owner.changed", CHANGE)
+    r = of(t.mail(READY), "teamchat_request_approval")[0]["reason"]
+    assert r.startswith("Your rule asks for your written approval here") and "under 45 people" in r and "38 people" in r, r
+
+
+def test_final2_a_long_calendar_outage_keeps_the_booking_open():
+    t = Talk()
+    t.s.engine.QUICK_TRIES, real, down = 2, t.m.call, [True]
+
+    def call(name, a):
+        if name == "calendar_list_slots" and down[0]:
+            return {"status": "unavailable", "replayed": False, "tool": name, "response": {"error": "service_unavailable", "status": 503}}
+        return real(name, a)
+    t.m.call = call
+    c = t.mail("Could we find half an hour for a call about the technical side?")
+    assert not of(c, "calendar_book_call") and "handed_to_owner" not in [a["stage"] for a in of(c, "crm_upsert_lead")], c
+    down[0] = False
+    c = t.event("chat.message", {"text": "All requests here are decided.", "channel": "owner-approvals", "from_person": "p_owner"})
+    assert len(of(c, "calendar_book_call")) == 1, "booked at the next event"
+
+
+def test_final2_an_outage_of_days_goes_to_the_owner():
+    t = Talk()
+    t.s.engine.QUICK_TRIES, real = 2, t.m.call
+    t.m.call = lambda name, a: ({"status": "unavailable", "replayed": False, "tool": name, "response": {"error": "x", "status": 503}}
+                                if name == "calendar_list_slots" else real(name, a))
+    t.mail("Could we find half an hour for a call about the technical side?")
+    t.event("tick", {})
+    c = t.event("tick", {})  # each event is two days later
+    assert [a["stage"] for a in of(c, "crm_upsert_lead") if a["lead_id"] == "p1"][-1:] == ["handed_to_owner"], c
+
+
 def test_reading_words():
     for yes in ("Yes, let's start the pilot in week-2.", "Please book a call, and we will order the Product A pilot for week-2."):
         assert wants_pilot(yes), yes

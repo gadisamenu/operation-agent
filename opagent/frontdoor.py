@@ -305,7 +305,7 @@ class Session:
             busy = self.store.one("SELECT COUNT(*) n FROM tasks WHERE status IN ('queued','running')")["n"]
             out = 0 if self.engine.policy.kill_switch() else self.store.one(
                 "SELECT COUNT(*) n FROM outbox WHERE status IN ('ready','approved','sending','pending_approval')")["n"]
-            later = self.store.one("SELECT COUNT(*) n FROM kv WHERE key LIKE 'retry_booking:%'")["n"]
+            later = 0 if self.engine.policy.kill_switch() else self.engine.bookings_waiting()
             if ev and ev["status"] != "new" and not busy and not out and not later:
                 return True
             self.wake.set()

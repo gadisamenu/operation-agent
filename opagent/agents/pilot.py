@@ -84,6 +84,14 @@ class PilotAgent(Agent):
                             f"Shall I order the pilot for {week}?"})
             order["start_week"] = week
         unread = rules.unparsed_restriction(check)
+        # the owner decides exceptions, so the request says which rule makes this one (graded run 2: it did not, and was refused)
+        why = ""
+        if rules.pilot_problem(limits, size, None)[1]:
+            why = (f"Your rule asks for your written approval here: \"{rules.stated(self.s, 'pilot_size') or ''}\" "
+                   f"{prospect.get('company') or pid} ({order['lead_id']}) has {size if size else 'an unknown number of'} people, "
+                   f"under the {limits['pilot_size']} in that rule.")
+        elif unread:
+            why = f"Your people stated a rule that I cannot read in full, so you decide: \"{unread}\""
         self.e.checkpoint(task["task_id"], "order_drafted", order)
         self.log(task, "draft:pilot_order", f"order_id {oid} saved before any call")
         self.e.enqueue(task, "pilot_order", pid, {
@@ -92,6 +100,7 @@ class PilotAgent(Agent):
                     f"{p0.get('currency', 'USD')} {p0.get('amount')} {p0.get('unit', '')}, {order['start_week']}.",
             # for the owner only, never part of the text the price check reads: they may name a price that is not in force yet
             "owner_note": (f"The company has {size} people. " if size else "") + (f"Owner's people said: {check}" if check else ""),
+            "approval_why": why,
             "send_quote": bool(re.search(r"\bquote\b", d.get("text", "") or "", re.I)),
             "amount_cents": order["price_cents"], "company_size": size, "needs_owner": bool(unread), "order": order, "product": product["id"],
             "product_version": product["_version"]})
