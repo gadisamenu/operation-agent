@@ -105,6 +105,13 @@
    "score": 85,
    "run_id": "01a2b2d9-14b2-7214-ad1c-32098bfde0f3",
    "note": "20 of 22 end states right; one event not answered in time during a connection drop; the owner refused the approval again (FAILURES.md)"
+  },
+  {
+   "name": "Practice 11",
+   "commit": "cf3e652",
+   "score": 100,
+   "run_id": "01a2b315-bb1f-7725-b03f-46dafc97325d",
+   "note": "approvals now asked under the CRM lead id; this market needs no approval, so the run does not test it"
   }
  ],
  "commits": "The last commit before each run started (UTC start time from Sim Hours against git commit times). The hashes are those after the history rewrite of 26 December, see CLAIMS.md."

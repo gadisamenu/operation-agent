@@ -124,6 +124,7 @@ Source: `results/market-runs.json`, copied from Sim Hours' record.
 | Practice 9 | `85d04a7` | 100 | the owner is now asked in person about an exception; this market has no such exception, so the run does not test it |
 | Practice 10 | `85d04a7` | 100 | same code again, to check the connection before the next graded attempt |
 | Graded 5 | `85d04a7` | 85 | 20 of 22 end states right; one event not answered in time during a connection drop; the owner refused the approval again (FAILURES.md) |
+| Practice 11 | `cf3e652` | 100 | approvals now asked under the CRM lead id; this market needs no approval, so the run does not test it |
 
 ## Evals by version
 
