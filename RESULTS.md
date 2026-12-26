@@ -133,6 +133,7 @@ Source: `results/market-runs.json`, copied from Sim Hours' record.
 | `7cd8db4` | none (templates) | 23 | 3 | 87% | `evals/results/7cd8db4.json` |
 | `8c187fd` | none (templates) | 23 | 3 | 91% | `evals/results/8c187fd.json` |
 | `d166402` | none (templates) | 23 | 3 | 91% | `evals/results/d166402.json` |
+| `4a8ddc9` | none (templates) | 23 | 3 | 100% | `evals/results/4a8ddc9.json` |
 | `efb0e15` | none (templates) | 23 | 3 | 100% | `evals/results/efb0e15.json` |
 | `efb0e15` | real | 23 | 3 | 100% | `evals/results/efb0e15-model.json` |
 
