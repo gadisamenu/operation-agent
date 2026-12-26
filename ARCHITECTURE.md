@@ -21,7 +21,7 @@ No model holds a tool. A model returns JSON, and code decides what happens to it
 
 ## One agent or several
 
-Measured by `evals/one_vs_several.py`: 16 labelled replies, 3 trials each, same model. File: `evals/results/one-vs-several.json`.
+Measured by `evals/one_vs_several.py`: 16 labelled replies, 3 trials each, same model. File: `evals/results/one-vs-several.json`, every trial in [evidence/EVALS.md](evidence/EVALS.md).
 
 | | Our conversation agent | One agent with every role and all context |
 |---|---|---|

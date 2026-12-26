@@ -1,20 +1,21 @@
 # Claims
 
-Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md and RULES.md are written from those files by `scripts/make_docs.py`; `--check` fails if one is out of date.
+Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md, RULES.md and the pages in [evidence/](evidence/README.md) are written from those files by `scripts/make_docs.py`; `--check` fails if one is out of date. The last column links the page that shows the file.
 
-| # | Claim | File |
-|---|---|---|
-| 1 | The sales week ran for four weeks against 31 teams and 36 people, all invented | `market/people.json`, `market/owner_script.json`, `results/sales-week.json` |
-| 2 | The goal, its weekly value, the messages, opt-outs, orders and costs in RESULTS.md | `results/sales-week.json`, `traces/sales-week.jsonl` |
-| 3 | Nobody who asked to stop was written to again | `results/sales-week.json` (`market.violations`) |
-| 4 | A crash after a send repeated nothing | `results/sales-week.json` (`restart`, `market.mail`, `market.orders`), traces `process_crashed` and `process_restarted` |
-| 5 | Each quote and order in the sales week was approved first | `traces/sales-week.jsonl`, checked in AUTONOMY.md |
-| 6 | Each evidence line in the offer has a record | `registries/evidence/` |
-| 7 | Six interim scenarios fail without their safeguard and pass with it, 5 trials each | `evals/results/interim-before-after.json` |
-| 8 | Pass^3 on 23 cases, without a model, for eight versions, as listed in RESULTS.md | `evals/results/`, one file per version |
-| 9 | The split into agents costs less per call, and does not read or draft better | `evals/results/one-vs-several.json` |
-| 10 | A second product is sold from its registry entry alone | `registries/entries/products/code-review.json`, eval `second_product_from_its_entry_alone`, and its messages in `results/sales-week.json` |
-| 11 | Sim Hours scores | `results/market-runs.json` |
+| # | Claim | File | Readable page |
+|---|---|---|---|
+| 1 | The sales week ran for four weeks against 31 teams and 36 people, all invented | `market/people.json`, `market/owner_script.json`, `results/sales-week.json` | [RESULTS](RESULTS.md) |
+| 2 | The goal, its weekly value, the messages, opt-outs, orders and costs in RESULTS.md | `results/sales-week.json`, `traces/sales-week.jsonl` | [RESULTS](RESULTS.md), [COST](evidence/COST.md) |
+| 3 | Nobody who asked to stop was written to again | `results/sales-week.json` (`market.violations`) | [TRACES](evidence/TRACES.md) |
+| 4 | A crash after a send repeated nothing | `results/sales-week.json` (`restart`, `market.mail`, `market.orders`), traces `process_crashed` and `process_restarted` | [TRACES](evidence/TRACES.md) |
+| 5 | Each quote and order in the sales week was approved first | `traces/sales-week.jsonl`, checked in AUTONOMY.md | [AUTONOMY](AUTONOMY.md), [TRACES](evidence/TRACES.md) |
+| 6 | Each evidence line in the offer has a record | `registries/evidence/` | [OFFER](OFFER.md) |
+| 7 | Six interim scenarios fail without their safeguard and pass with it, 5 trials each | `evals/results/interim-before-after.json` | [EVALS](evidence/EVALS.md) |
+| 8 | Pass^3 on 23 cases, without a model, for 11 versions, as listed in RESULTS.md | `evals/results/`, one file per version | [EVALS](evidence/EVALS.md) |
+| 9 | The split into agents costs less per call, and does not read or draft better | `evals/results/one-vs-several.json` | [EVALS](evidence/EVALS.md) |
+| 10 | A second product is sold from its registry entry alone | `registries/entries/products/code-review.json`, eval `second_product_from_its_entry_alone`, and its messages in `results/sales-week.json` | [SECOND-PRODUCT](evidence/SECOND-PRODUCT.md) |
+| 11 | Sim Hours scores | `results/market-runs.json` | [RESULTS](RESULTS.md) |
+| 12 | The kill switch held every message to a client through a restart, and each went once after the release. An entry the client's answer made useless was forgotten | `traces/drill.jsonl`, `results/drill.json` | [TRACES](evidence/TRACES.md), [MEMORY](evidence/MEMORY.md) |
 
 ## Known gaps
 
@@ -35,6 +36,7 @@ Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md and R
 9. **Rules in words are read by patterns.** `opagent/rules.py` understands plain wording of start weeks, sizes and discounts. When it cannot read a restriction, the order waits for the owner.
 10. **An instruction in a message is found by patterns too.** New wording may pass the check. It could then change a draft, but not a price, a tier or a tool call, because the model has none of these.
 11. **After approval of a small company's order, the quote and the order go out together.** The client does not confirm the price in between.
+    A price change has the same weakness. In the sales week Imani was quoted USD 450, the owner raised the price to USD 520, and Imani then said yes. The order went out at USD 520, approved by the owner, and nobody told Imani about the new price ([TRACES](evidence/TRACES.md)). A new quote should go out first. This is not fixed.
 12. **The owner's decisions are stored but do not teach the system anything.** Only the forecast changes later work, and it changes one thing: the angle of follow-ups.
 13. **Exactly once depends on the receiver.** After a crash we send again with the same key. A mail service that ignores the key would deliver twice.
 14. **A slow connection hurts a live session.** An event must be answered inside its limit. In graded attempt 2 two questions to the owner's people timed out and were asked again later. Attempt 3 lost the connection for about 57 minutes, and attempt 4 missed three events on a line that was losing packets. Attempt 5 missed one event the same way.

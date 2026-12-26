@@ -1,6 +1,6 @@
 # Context
 
-`opagent/context.py` builds the context for each model call from the recipe in the agent's registry entry. Sources are read at that moment, never from a copy.
+`opagent/context.py` builds the context for each model call from the recipe in the agent's registry entry. Sources are read at that moment, never from a copy. The full recipes are in [evidence/REGISTRIES.md](evidence/REGISTRIES.md), and what each call read is in [evidence/TRACES.md](evidence/TRACES.md).
 
 ## What each agent sees
 
@@ -46,7 +46,7 @@ The JSON files in `registries/entries/` are the starting version. After start th
 
 - **Replace.** Writing a key again adds a row and marks the old one `replaced_by`. Only the new one is read.
 - **Forget.** The row gets a time and a reason, and is no longer read. It stays in the file as a record, so forgetting is not erasure.
-- **Record.** `memory/week-1.json` to `week-4.json` hold every row at the end of each week.
+- **Record.** `memory/week-1.json` to `week-4.json` hold every row at the end of each week, shown in [evidence/MEMORY.md](evidence/MEMORY.md). The sales week replaced entries and forgot none; `scripts/drill.py` records a forgotten one.
 
 ## Compaction and promises
 

@@ -1,0 +1,66 @@
+{
+ "commit": "fa327e4",
+ "model": null,
+ "checks": [
+  {
+   "check": "emails before the stop",
+   "seen": 1,
+   "expected": 1,
+   "ok": true
+  },
+  {
+   "check": "emails while stopped",
+   "seen": 1,
+   "expected": 1,
+   "ok": true
+  },
+  {
+   "check": "emails after a restart while still stopped",
+   "seen": 1,
+   "expected": 1,
+   "ok": true
+  },
+  {
+   "check": "messages still waiting after the restart",
+   "seen": 2,
+   "expected": 2,
+   "ok": true
+  },
+  {
+   "check": "emails after the release",
+   "seen": 3,
+   "expected": 3,
+   "ok": true
+  },
+  {
+   "check": "emails after one more pass",
+   "seen": 3,
+   "expected": 3,
+   "ok": true
+  },
+  {
+   "check": "the start proposal is read before the client agrees",
+   "seen": true,
+   "expected": true,
+   "ok": true
+  },
+  {
+   "check": "the start proposal is read afterwards",
+   "seen": false,
+   "expected": false,
+   "ok": true
+  }
+ ],
+ "forgotten_row": {
+  "id": 17,
+  "scope": "work:priya",
+  "key": "start_proposal",
+  "value": "week-3",
+  "source": "drill: the owner's people proposed another start week",
+  "at_ms": 10800000,
+  "replaced_by": null,
+  "forgotten_ms": 21600000,
+  "forget_reason": "they agreed"
+ },
+ "traces": 32
+}

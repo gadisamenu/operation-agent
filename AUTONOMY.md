@@ -38,4 +38,4 @@ A person who asks for a discount is told the list price stands, and the request 
 | Repeat an event, message or order | 2 | 34, 402 | `repeated_event_acts_once` |
 | Write to a real address, or act while the kill switch is on | 0 | none in this week | `stop_means_stop` |
 
-**Checks over the whole week.** Quotes or orders sent with no earlier approval in the traces: 0. Rule violations counted by the market: 0. The kill switch was not pressed in this week, so its evidence is the eval case.
+**Checks over the whole week.** Quotes or orders sent with no earlier approval in the traces: 0. Rule violations counted by the market: 0. The kill switch was not pressed in this week. Its evidence is the eval case and the recorded drill in evidence/TRACES.md.

@@ -2,7 +2,7 @@
 
 ## The interim scenarios
 
-Results: `evals/results/interim-before-after.json`, 5 trials each, version `158e283`. Run again with `python3 evals/interim.py --k 5`.
+Results: `evals/results/interim-before-after.json`, 5 trials each, version `158e283`. Run again with `python3 evals/interim.py --k 5`. Every case by version is in [evidence/EVALS.md](evidence/EVALS.md).
 
 **How "before" was made.** The code had these safeguards from its first commit, because the interim world came first. "Before" is therefore today's code with one safeguard removed (`evals/ablate.py`), not an older version.
 

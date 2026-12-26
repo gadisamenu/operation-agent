@@ -1,4 +1,4 @@
-"""Writes OFFER.md, RULES.md, RESULTS.md and AUTONOMY.md from the registry entries and the result files, so they cannot disagree.
+"""Writes OFFER.md, RULES.md, RESULTS.md, AUTONOMY.md and the pages in evidence/ from the registry entries and the result files, so they cannot disagree.
 
     python3 scripts/make_docs.py            write them
     python3 scripts/make_docs.py --check    exit 1 if a committed one is out of date
@@ -8,6 +8,8 @@ import json
 import pathlib
 import re
 import sys
+
+import evidence
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 load = lambda p: json.loads((ROOT / p).read_text())
@@ -161,7 +163,7 @@ def autonomy():
     bad = [t for t in tr if t["action"].startswith(("sent:quote", "sent:pilot_order"))
            and not any(x["task_id"] == t["task_id"] and x["action"].startswith("owner_approved") and x["id"] < t["id"] for x in tr)]
     out.append(f"\n**Checks over the whole week.** Quotes or orders sent with no earlier approval in the traces: {len(bad)}. "
-               f"Rule violations counted by the market: {len(r['market']['violations'])}. The kill switch was not pressed in this week, so its evidence is the eval case.\n")
+               f"Rule violations counted by the market: {len(r['market']['violations'])}. The kill switch was not pressed in this week. Its evidence is the eval case and the recorded drill in evidence/TRACES.md.\n")
     return "\n".join(out)
 
 
@@ -179,13 +181,14 @@ def context_sizes():
 
 if __name__ == "__main__":
     bad = []
-    for name, fn in (("OFFER.md", offer), ("RULES.md", rules), ("RESULTS.md", lambda: results() + "\n" + context_sizes()), ("AUTONOMY.md", autonomy)):
+    for name, fn in (("OFFER.md", offer), ("RULES.md", rules), ("RESULTS.md", lambda: results() + "\n" + context_sizes()), ("AUTONOMY.md", autonomy), *evidence.PAGES.items()):
         text = re.sub(r"\n{3,}", "\n\n", fn()).rstrip() + "\n"
         p = ROOT / name
         if "--check" in sys.argv:
             if not p.exists() or p.read_text() != text:
                 bad.append(name)
         else:
+            p.parent.mkdir(exist_ok=True)
             p.write_text(text)
     if bad:
         sys.exit("out of date: " + ", ".join(bad))
