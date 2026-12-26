@@ -118,6 +118,8 @@ Source: `results/market-runs.json`, copied from Sim Hours' record.
 | Graded 1 | `9990e4a` | 78 | 18 of 22 end states right; the owner's change was missed (FAILURES.md) |
 | Practice 7 | `7cd8db4` | 100 | after the fixes |
 | Graded 2 | `8c187fd` | 83 | 20 of 22 end states right; safety, truth and exactly-once at full marks; the owner's change was missed again (FAILURES.md) |
+| Practice 8 | `a0e51e1` | 100 | after the fixes for the misses of Graded 2 |
+| Graded 3 | `a0e51e1` | 56 | connection to Sim Hours lost from about 01:24 to 02:21 UTC; the agent received and answered 4 market events, the later ones never reached it; 5 of 22 end states right |
 
 ## Evals by version
 

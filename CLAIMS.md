@@ -27,7 +27,7 @@ Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md and R
 5. **Practice run 1 on Sim Hours includes calls I made by hand** to read the market's tools.
 
 6. **The history was rewritten once, on 26 December, before it was published.** Tests and eval cases had quoted text from the Sim Hours markets. That text was replaced with invented text in every commit, so commit hashes changed and all evals were run again. Outside tests and evals only comments changed.
-7. **Neither graded attempt handled the owner's rule change correctly.** Scores were 78 and 83. Both misses are fixed in our evals, and the last fix is not yet confirmed in a graded run.
+7. **No graded attempt has handled the owner's rule change correctly.** Scores were 78, 83 and 56. The misses of attempts 1 and 2 are fixed in our evals. Attempt 3 could not confirm the last fix: the connection to Sim Hours was lost for about 57 minutes after four market events, and the rule change never reached the agent.
 
 **The system**
 

@@ -36,7 +36,7 @@ Graded attempt 2 was played by `8c187fd` and scored 83. `efb0e15` holds the fixe
 | The owner refused an approval that their own new rule asks for, because our request did not say which rule | `approval_request_names_the_rule` | 0/3 | 3/3 | The request opens with the rule in the owner's words, and the company's size |
 | The calendar was down for longer than our retries, and the booking was given up | `long_calendar_outage_keeps_the_booking` | 0/3 | 3/3 | The booking stays open across later events, and goes to the owner after three market days |
 
-The first of these is the same market event we missed in attempt 1. The first fix got the price and the timing right, and the request was still not good enough. Whether the owner now approves is not known until the next graded attempt.
+The first of these is the same market event we missed in attempt 1. The first fix got the price and the timing right, and the request was still not good enough. Whether the owner now approves is still not known: in graded attempt 3 (`a0e51e1`, 56) the connection to Sim Hours was lost after four market events, so this event never reached the agent.
 
 ## Also fixed, with no repeated eval
 

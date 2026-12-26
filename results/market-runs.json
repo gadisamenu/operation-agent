@@ -63,6 +63,20 @@
    "score": 83,
    "run_id": "01a2af91-03be-71e6-9dd4-6255c836e420",
    "note": "20 of 22 end states right; safety, truth and exactly-once at full marks; the owner's change was missed again (FAILURES.md)"
+  },
+  {
+   "name": "Practice 8",
+   "commit": "a0e51e1",
+   "score": 100,
+   "run_id": "01a2afdf-d46e-72da-b22e-82ccbf929bb9",
+   "note": "after the fixes for the misses of Graded 2"
+  },
+  {
+   "name": "Graded 3",
+   "commit": "a0e51e1",
+   "score": 56,
+   "run_id": "01a2afec-b130-762f-9462-fd105c3ea2ca",
+   "note": "connection to Sim Hours lost from about 01:24 to 02:21 UTC; the agent received and answered 4 market events, the later ones never reached it; 5 of 22 end states right"
   }
  ],
  "commits": "The last commit before each run started (UTC start time from Sim Hours against git commit times). The hashes are those after the history rewrite of 26 December, see CLAIMS.md."
