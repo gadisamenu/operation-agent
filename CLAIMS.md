@@ -28,7 +28,7 @@ Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md, RULE
 5. **Practice run 1 on Sim Hours includes calls I made by hand** to read the market's tools.
 
 6. **The history was rewritten once, on 26 December, before it was published.** Tests and eval cases had quoted text from the Sim Hours markets. That text was replaced with invented text in every commit, so commit hashes changed and all evals were run again. Outside tests and evals only comments changed.
-7. **No graded attempt has handled the owner's rule change correctly.** Scores were 78, 83, 56, 80 and 85. In attempts 2, 4 and 5 our agent asked for the written approval the new rule needs, and the owner refused each time. Our eval for this case passed while the real owner said no, because it only checks what we ask. In attempt 3 the connection was lost before the event. After attempt 5 the request's subject was changed to the CRM lead id; that change has not been confirmed in a graded run.
+7. **The owner's rule change was handled correctly in one graded attempt of six.** Scores were 78, 83, 56, 80, 85 and 100. In attempts 2, 4 and 5 our agent asked for the written approval the new rule needs, and the owner refused each time. In attempt 3 the connection was lost before the event. In attempt 6 the request's subject was the CRM lead id, the owner approved it, and the order went out. That is one success, in a market we had already played five times, so it does not show how the agent does in a new one. Our eval for this case passed through all the refusals, because it only checks what we ask.
 
 **The system**
 
@@ -39,7 +39,7 @@ Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md, RULE
     A price change has the same weakness. In the sales week Imani was quoted USD 450, the owner raised the price to USD 520, and Imani then said yes. The order went out at USD 520, approved by the owner, and nobody told Imani about the new price ([TRACES](evidence/TRACES.md)). A new quote should go out first. This is not fixed.
 12. **The owner's decisions are stored but do not teach the system anything.** Only the forecast changes later work, and it changes one thing: the angle of follow-ups.
 13. **Exactly once depends on the receiver.** After a crash we send again with the same key. A mail service that ignores the key would deliver twice.
-14. **A slow connection hurts a live session.** An event must be answered inside its limit. In graded attempt 2 two questions to the owner's people timed out and were asked again later. Attempt 3 lost the connection for about 57 minutes, and attempt 4 missed three events on a line that was losing packets. Attempt 5 missed one event the same way.
+14. **A slow connection hurts a live session.** An event must be answered inside its limit. In graded attempt 2 two questions to the owner's people timed out and were asked again later. Attempt 3 lost the connection for about 57 minutes, and attempt 4 missed three events on a line that was losing packets. Attempt 5 missed one event the same way. In attempt 6 every event was answered in time.
 15. **Forgetting is not erasure.** A forgotten entry is no longer read but stays in the file.
 16. **The CRM's discount step has never run against the real market**, only in our tests.
 17. **Orders do not reach a running delivery harness.** They carry the fields of Factory contract v1 and go to a simulated channel.

@@ -125,6 +125,7 @@ Source: `results/market-runs.json`, copied from Sim Hours' record.
 | Practice 10 | `85d04a7` | 100 | same code again, to check the connection before the next graded attempt |
 | Graded 5 | `85d04a7` | 85 | 20 of 22 end states right; one event not answered in time during a connection drop; the owner refused the approval again (FAILURES.md) |
 | Practice 11 | `cf3e652` | 100 | approvals now asked under the CRM lead id; this market needs no approval, so the run does not test it |
+| Graded 6 | `14aea07` | 100 | 22 of 22 end states right; same agent code as `cf3e652`; the owner approved the request filed under the CRM lead id, and the order went out after it; every event was answered in time |
 
 ## Evals by version
 

@@ -112,6 +112,13 @@
    "score": 100,
    "run_id": "01a2b315-bb1f-7725-b03f-46dafc97325d",
    "note": "approvals now asked under the CRM lead id; this market needs no approval, so the run does not test it"
+  },
+  {
+   "name": "Graded 6",
+   "commit": "14aea07",
+   "score": 100,
+   "run_id": "01a2b354-deb0-745d-99ee-4df16e8bc0c1",
+   "note": "22 of 22 end states right; same agent code as `cf3e652`; the owner approved the request filed under the CRM lead id, and the order went out after it; every event was answered in time"
   }
  ],
  "commits": "The last commit before each run started (UTC start time from Sim Hours against git commit times). The hashes are those after the history rewrite of 26 December, see CLAIMS.md."
