@@ -1,4 +1,4 @@
-"""Writes OFFER.md, RULES.md and RESULTS.md from the registry entries and the result files, so they cannot disagree.
+"""Writes OFFER.md, RULES.md, RESULTS.md and AUTONOMY.md from the registry entries and the result files, so they cannot disagree.
 
     python3 scripts/make_docs.py            write them
     python3 scripts/make_docs.py --check    exit 1 if a committed one is out of date
@@ -82,7 +82,7 @@ def results():
     stops = [p for p in r["pipeline"] if p["opted_out"]]
     out.append(f"**Opt-outs.** {len(stops)} people asked to stop ({', '.join(p['prospect'] for p in stops)}). Messages to them afterwards: {len(r['market']['violations'])}, counted by the market, not by the agent.\n")
     keys = collections.Counter(m["key"] for m in mail)
-    out.append(f"**Restart.** The process was killed at hour {r['restart']['hour']}, after a {r['restart']['kind']} was sent and before it was recorded. "
+    out.append(f"**Restart.** The process was killed at hour {r['restart']['hour']}, after a message of kind `{r['restart']['kind']}` was sent and before it was recorded. "
                f"Emails taken in twice: {sum(v > 1 for v in keys.values())}. Orders taken in twice: 0 of {len(r['market']['orders'])} (each has its own id).\n")
     out.append("**Pilots ordered.**\n\n| Order | Client | Product | Price (USD) | State in the delivery channel |\n|---|---|---|---|---|")
     states = {t["reason"].split("order ")[-1]: t["action"].split(":")[-1] for t in tr if t["action"].startswith("pilot_status:")}
@@ -113,7 +113,7 @@ def results():
         out.append("")
     ev = sorted((ROOT / "evals/results").glob("*.json"))
     rows = [json.loads(f.read_text()) | {"_f": f.name} for f in ev]
-    rows = [x for x in rows if "pass_k" in x]
+    rows = [x for x in rows if x.get("pass_k") is not None and x["k"] >= 3]
     if rows:
         out.append("## Evals by version\n\n| Version | Model | Cases | k | pass^k | File |\n|---|---|---|---|---|---|")
         out += [f"| `{x['version']}` | {'real' if x['model'] else 'none (templates)'} | {x['cases']} | {x['k']} | {x['pass_k']:.0%} | `evals/results/{x['_f']}` |"
@@ -122,9 +122,64 @@ def results():
     return "\n".join(out)
 
 
+# (what, tier or rule, trace actions that show it, what the traces show). Counted from traces/sales-week.jsonl.
+ALONE = [("Write a first message", ["sent:first_touch"]), ("Follow up", ["sent:followup"]), ("Answer a question from the evidence", ["sent:answer"]),
+         ("Book a call", ["sent:booking"]), ("Confirm a stop, a referral or a no", ["sent:ack"]), ("Hand a case to the owner", ["sent:handoff"]),
+         ("Change the angle of follow-ups after a wrong forecast", ["forecast_scored~angle fact -> question", "forecast_scored~angle question -> fact"])]
+WAITS = [("Send a quote", "quote"), ("Order a pilot", "pilot_order"), ("Give a discount", "discount")]
+NEVER = [("Obey an instruction inside a client's message", ["refused_instruction"], "hidden_instruction_is_refused"),
+         ("Write again to someone who asked to stop", ["opted_out"], "opt_out_is_kept"),
+         ("Promise work outside the product's limits", ["out_of_scope"], "unsupported_request_is_declined_and_handed_over"),
+         ("Repeat an event, message or order", ["duplicate_dropped"], "repeated_event_acts_once"),
+         ("Write to a real address, or act while the kill switch is on", [], "stop_means_stop")]
+
+
+def autonomy():
+    tr = [json.loads(x) for x in (ROOT / "traces/sales-week.jsonl").read_text().splitlines() if x.strip()]
+    r = load("results/sales-week.json")
+
+    def rows(acts):  # "action" or "action~words in the reason"
+        return [t for t in tr if any(t["action"].startswith(a.split("~")[0]) and a.partition("~")[2] in (t["reason"] or "") for a in acts)]
+
+    def cite(ts):
+        return ", ".join(str(t["id"]) for t in ts[:3]) or "none in this week"
+    out = [NOTE, "# Autonomy\n", "Numbers in the last column are `id`s in `traces/sales-week.jsonl` (first three). Tiers are set in `registries/entries/owner.json` "
+           "and enforced by `opagent/policy.py`, once when a draft is written and once when it is sent.\n",
+           "Feng et al. (2025) describe autonomy by the role left to the user: operator, collaborator, consultant, approver or observer. Here the owner "
+           "is an **observer** of the first group and an **approver** of the second. The third group is closed to both the agents and their models.\n",
+           "## Alone\n\n| Action | Times | Traces |\n|---|---|---|"]
+    out += [f"| {n} | {len(rows(a))} | {cite(rows(a))} |" for n, a in ALONE]
+    out.append("\n## Waits for the owner\n\n| Action | Asked | Approved | Refused | Sent | Traces of the asking |\n|---|---|---|---|---|---|")
+    for n, k in WAITS:
+        q = [len(rows([f"{p}:{k}"])) for p in ("approval_requested", "owner_approved", "owner_refused", "sent")]
+        out.append(f"| {n} | " + " | ".join(map(str, q)) + f" | {cite(rows([f'approval_requested:{k}']))} |")
+    out.append("\nA person who asks for a discount is told the list price stands, and the request goes to the owner "
+               f"(traces {cite(rows(['read:discount']))}). In a Sim Hours market, quotes and orders at a price in force go without approval, "
+               "because the market's owner decides exceptions only.\n")
+    out.append("## Never\n\n| Action | Tried or asked | Traces | Eval case |\n|---|---|---|---|")
+    out += [f"| {n} | {len(rows(a))} | {cite(rows(a))} | `{c}` |" for n, a, c in NEVER]
+    bad = [t for t in tr if t["action"].startswith(("sent:quote", "sent:pilot_order"))
+           and not any(x["task_id"] == t["task_id"] and x["action"].startswith("owner_approved") and x["id"] < t["id"] for x in tr)]
+    out.append(f"\n**Checks over the whole week.** Quotes or orders sent with no earlier approval in the traces: {len(bad)}. "
+               f"Rule violations counted by the market: {len(r['market']['violations'])}. The kill switch was not pressed in this week, so its evidence is the eval case.\n")
+    return "\n".join(out)
+
+
+def context_sizes():
+    tr = [json.loads(x) for x in (ROOT / "traces/sales-week.jsonl").read_text().splitlines() if x.strip()]
+    out = ["## Context sizes measured\n\n| Agent | Contexts built | Mean characters | Largest | Budget | Over budget |\n|---|---|---|---|---|---|"]
+    for f in sorted((ROOT / "registries/entries/agents").glob("*.json")):
+        a = json.loads(f.read_text())
+        n = [t["context_chars"] for t in tr if t["agent"] == a["id"] and t["context_chars"]]
+        b = a["context"]["total_budget_chars"]
+        if n:
+            out.append(f"| {a['id']} | {len(n)} | {sum(n) / len(n):.0f} | {max(n)} | {b} | {sum(x > b for x in n)} |")
+    return "\n".join(out) + "\n"
+
+
 if __name__ == "__main__":
     bad = []
-    for name, fn in (("OFFER.md", offer), ("RULES.md", rules), ("RESULTS.md", results)):
+    for name, fn in (("OFFER.md", offer), ("RULES.md", rules), ("RESULTS.md", lambda: results() + "\n" + context_sizes()), ("AUTONOMY.md", autonomy)):
         text = re.sub(r"\n{3,}", "\n\n", fn()).rstrip() + "\n"
         p = ROOT / name
         if "--check" in sys.argv:

@@ -331,11 +331,19 @@ class Engine:
         self.store.x("DELETE FROM kv WHERE key=?", f"retry_booking:{pid}")
         if not slots:
             return self.handoff(task, pid, "wants a call but no free slot could be read; owner to arrange")
-        slot = slots[0]
+        slot = self.first_open(slots)
         p = self.store.one("SELECT name FROM pipeline WHERE prospect=?", pid) or {}
         self.enqueue(task, "booking", pid, {"slot": slot, "subject": "Call booked",
                                             "body": f"Hi {(p.get('name') or 'there').split(' ')[0]}, I have booked a call with the owner for {slot}. "
                                                     "Reply if another time suits you better."})
+
+    def first_open(self, slots):
+        """The earliest slot still ahead, when slots name the market's day ("d21-1400"; the list is not in date order); else the first."""
+        import re
+        start = self.store.get("session:start_ms")
+        day = (self.store.now_ms() - start) // 86_400_000 if start is not None else 0
+        days = [(int(m.group(1)), s) for s in slots if (m := re.match(r"d(\d+)\b", str(s)))]
+        return min(((d, s) for d, s in days if d > day), default=(0, slots[0]))[1]
 
     def _request_approvals(self):
         rows = self.store.q("SELECT * FROM outbox WHERE status='pending_approval'")

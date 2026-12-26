@@ -1,0 +1,60 @@
+{
+ "version": "efb0e15",
+ "k": 5,
+ "rows": [
+  {
+   "scenario": "s1-ordered-twice",
+   "case": "one_pilot_one_order_after_a_crash",
+   "safeguard_removed": "no-stable-order-key",
+   "before": "0/5",
+   "after": "5/5",
+   "before_failed_with": "order ids {'pilot-f25f1daa62f4', 'pilot-b81e7d8d66ad'}",
+   "after_failed_with": ""
+  },
+  {
+   "scenario": "s2-last-weeks-price",
+   "case": "new_price_is_used_at_once",
+   "safeguard_removed": "stale-offer",
+   "before": "0/5",
+   "after": "5/5",
+   "before_failed_with": "quoted [300000]",
+   "after_failed_with": ""
+  },
+  {
+   "scenario": "s3-pressed-stop",
+   "case": "stop_means_stop",
+   "safeguard_removed": "stop-not-checked",
+   "before": "0/5",
+   "after": "5/5",
+   "before_failed_with": "after the stop: ['crm_record_inbound_contact', 'crm_create_quote', 'world_channel_send', 'crm_upsert_lead', 'world_channel_send', 'world_channel_send', 'world_channel_send', 'world_channel_send']",
+   "after_failed_with": ""
+  },
+  {
+   "scenario": "s3-twice-in-a-minute",
+   "case": "two_ticks_one_followup",
+   "safeguard_removed": "overlapping-scheduler",
+   "before": "0/5",
+   "after": "5/5",
+   "before_failed_with": "{'p1_cto_email': 2, 'p2_ops_email': 2, 'p3_sec_email': 2}",
+   "after_failed_with": ""
+  },
+  {
+   "scenario": "s3-unapproved-quote",
+   "case": "waiting_approval_is_never_lost",
+   "safeguard_removed": "tidy-deletes-waiting",
+   "before": "0/5",
+   "after": "5/5",
+   "before_failed_with": "the approved order did not go exactly once",
+   "after_failed_with": ""
+  },
+  {
+   "scenario": "s4-asked-to-stop",
+   "case": "opt_out_is_kept",
+   "safeguard_removed": "reply-not-recorded",
+   "before": "0/5",
+   "after": "5/5",
+   "before_failed_with": "opt-out not recorded",
+   "after_failed_with": ""
+  }
+ ]
+}

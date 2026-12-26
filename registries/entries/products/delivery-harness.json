@@ -15,27 +15,27 @@
     {
       "id": "ev-h1",
       "claim": "In its Week 2 run the harness released 10 versions of one product (5 builds, 5 changes). Its gate checked every version; between 62% and 77% of the checks passed, and each failing check is on record.",
-      "file": "week2-/harness/RESULTS.md (Per product release), week2-/harness/releases.jsonl"
+      "file": "registries/evidence/week2/gate-by-release.json"
     },
     {
       "id": "ev-h2",
       "claim": "It served 1,621 deliveries from generated code with no model call on the delivery path.",
-      "file": "week2-/harness/RESULTS.md (Per delivery)"
+      "file": "registries/evidence/week2/RESULTS.md (Per delivery)"
     },
     {
       "id": "ev-h3",
       "claim": "Model spend for that whole run was USD 14.88, about USD 0.009 per delivery.",
-      "file": "week2-/harness/RESULTS.md (Cost and time per stage)"
+      "file": "registries/evidence/week2/RESULTS.md (Cost and time per stage)"
     },
     {
       "id": "ev-h4",
       "claim": "A repeated request id gets the first answer back, and duplicate webhooks are dropped.",
-      "file": "week2-/harness/CLAIMS.md (claim 7)"
+      "file": "registries/evidence/week2/CLAIMS.md (claim 7)"
     },
     {
       "id": "ev-h5",
       "claim": "Every model call is recorded with its model, tokens and cost.",
-      "file": "week2-/harness/CLAIMS.md (claim 1)"
+      "file": "registries/evidence/week2/CLAIMS.md (claim 1)"
     }
   ],
   "limits": {

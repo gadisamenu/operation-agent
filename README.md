@@ -7,14 +7,22 @@ A persistent, multi-agent operator that sells the products its owner registers, 
 Python 3.10+, with `requests` and `jsonschema`.
 
 ```bash
-cp .env.example .env          # add OPENROUTER_API_KEY; without it every agent uses its templates
-python3 tests/test_operator.py               # front door + engine against a fake world door
-python3 tests/test_market_rules.py           # owner's limits, prices, discounts, injection in a market session
-python3 run_week.py --fresh                  # our own sales week against the sandbox market (market/)
-python3 relay.py                             # connect to Sim Hours through the relay (needs RELAY_KEY)
+cp .env.example .env                         # add OPENROUTER_API_KEY; without it every agent uses its templates
+python3 tests/test_operator.py               # front door and engine against a fake world
+python3 tests/test_market_rules.py           # owner's limits, prices, discounts, hidden instructions
+python3 run_week.py --fresh                  # the four-week sales cycle against our own market (market/)
+python3 evals/run.py --k 3                   # 21 cases, 3 trials each; --rev <commit> scores an older version, --model uses the real model
+python3 evals/interim.py --k 5               # the six interim scenarios, with and without their safeguard
+python3 evals/one_vs_several.py --k 3        # one agent against several, real model
+python3 scripts/make_docs.py                 # rewrite OFFER, RULES, RESULTS and AUTONOMY from their sources; --check compares
+python3 relay.py                             # connect to Sim Hours (needs RELAY_KEY)
 ```
 
-`run_week.py` writes `traces/sales-week.jsonl`, `memory/week-<n>.json` and `state/sales-week/results.json`.
+`run_week.py` writes `traces/sales-week.jsonl`, `memory/week-1..4.json` and `results/sales-week.json`.
+
+## Read next
+
+[OFFER](OFFER.md) · [RULES](RULES.md) · [ARCHITECTURE](ARCHITECTURE.md) · [CONTEXT](CONTEXT.md) · [RESULTS](RESULTS.md) · [FAILURES](FAILURES.md) · [AUTONOMY](AUTONOMY.md) · [CLAIMS](CLAIMS.md)
 
 ## What is where
 
@@ -29,7 +37,10 @@ python3 relay.py                             # connect to Sim Hours through the 
 | `opagent/registries.py`, `registries/` | owner, product and agent registries with JSON Schemas; versions, never edits in place |
 | `opagent/llm.py` | OpenRouter calls with a hard daily budget (USD 1); template fallback |
 | `opagent/frontdoor.py`, `opagent/world.py`, `relay.py` | Sim Hours operator contract (describe, start_session, deliver, status, stop) and the world's service doors |
-| `market/` | the sandbox market built from the interim world, and the owner's script |
+| `opagent/forecast.py` | weekly forecast, its score, the change it leads to, and the report against the goal |
+| `market/` | our own market: 31 invented teams and 36 people over four weeks, and the owner's script |
+| `evals/` | the cases, the version scores and the before-and-after of the interim scenarios |
+| `results/` | the sales week's figures and the Sim Hours scores that RESULTS.md is written from |
 
 ## In a Sim Hours market session
 

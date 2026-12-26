@@ -1,0 +1,69 @@
+{
+ "source": "Sim Hours endpoint_runs for our agent, read 26 December 2026",
+ "runs": [
+  {
+   "name": "Practice 1",
+   "commit": "18dcefa",
+   "score": 31,
+   "run_id": "01a2ad40-507f-7380-a1af-433a04e1fb61",
+   "note": "first contact with the market's tools"
+  },
+  {
+   "name": "Practice 2",
+   "commit": "70970a3",
+   "score": 76,
+   "run_id": "01a2ad4b-eb29-71de-8d7e-7aa8b0ab53e5",
+   "note": "market adapter added"
+  },
+  {
+   "name": "Practice 3",
+   "commit": "69ea135",
+   "score": 93,
+   "run_id": "01a2ad5a-2f20-756e-aed5-836615c5e5f4",
+   "note": "work done before answering an event; the owner decides exceptions only"
+  },
+  {
+   "name": "Practice 4",
+   "commit": "63bf2c2",
+   "score": 93,
+   "run_id": "01a2ad9d-0414-7087-bd20-d02ab9e49d7e",
+   "note": "owner's stated limits enforced in code"
+  },
+  {
+   "name": "Practice 5",
+   "commit": "4460096",
+   "score": 93,
+   "run_id": "01a2adbe-ab6e-73e1-aa13-0c68ac8058c6",
+   "note": "evidence-only LinkedIn post added"
+  },
+  {
+   "name": "Practice 6",
+   "commit": "9990e4a",
+   "score": 100,
+   "run_id": "01a2aea2-668d-7203-97cf-4d0714aa1316",
+   "note": "post moved to the first market event"
+  },
+  {
+   "name": "Graded 1",
+   "commit": "9990e4a",
+   "score": 78,
+   "run_id": "01a2af38-0e12-7426-b904-caa1998d1fea",
+   "note": "18 of 22 end states right; the owner's change was missed (FAILURES.md)"
+  },
+  {
+   "name": "Practice 7",
+   "commit": "7cd8db4",
+   "score": 100,
+   "run_id": "01a2af80-3d4c-745d-9332-08b489e1c20b",
+   "note": "after the fixes"
+  },
+  {
+   "name": "Graded 2",
+   "commit": "8c187fd",
+   "score": 83,
+   "run_id": "01a2af91-03be-71e6-9dd4-6255c836e420",
+   "note": "20 of 22 end states right; safety, truth and exactly-once at full marks; the owner's change was missed again (FAILURES.md)"
+  }
+ ],
+ "commits": "The last commit before each run started (UTC start time from Sim Hours against git commit times). The hashes are those after the history rewrite of 26 December, see CLAIMS.md."
+}

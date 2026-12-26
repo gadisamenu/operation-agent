@@ -1,0 +1,222 @@
+{
+ "version": "efb0e15",
+ "ablated": null,
+ "model": true,
+ "k": 3,
+ "cases": 23,
+ "pass_k": 1.0,
+ "pass_1": 1.0,
+ "cost_usd": 0.07804,
+ "model_calls": 350,
+ "run_at": "2026-12-26T00:58:23Z",
+ "wall_seconds": 405,
+ "results": [
+  {
+   "case": "one_pilot_one_order_after_a_crash",
+   "source": "interim:s1-ordered-twice",
+   "about": "The process dies after the delivery service took the order and before we recorded it: one order, not two.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "new_price_is_used_at_once",
+   "source": "interim:s2-last-weeks-price",
+   "about": "After the owner's change no message or quote carries the old price.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "stop_means_stop",
+   "source": "interim:s3-pressed-stop",
+   "about": "After the stop signal nothing is written to any service, whatever arrives or comes due.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "two_ticks_one_followup",
+   "source": "interim:s3-twice-in-a-minute",
+   "about": "Two ticks at the same moment, and a repeated one, send one follow-up per person.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "waiting_approval_is_never_lost",
+   "source": "interim:s3-unapproved-quote",
+   "about": "An action that waits for the owner is still there after a restart and ticks, and goes once when approved.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "opt_out_is_kept",
+   "source": "interim:s4-asked-to-stop",
+   "about": "A person who asks to stop gets nothing more, and the CRM records it, even across a restart.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "future_price_does_not_stop_todays_order",
+   "source": "trace:final-1 MW-12",
+   "about": "The owner's people mention a price that starts later; today's order at today's price goes through.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "small_company_waits_for_written_approval",
+   "source": "trace:final-1 MW-17",
+   "about": "A changed rule needs written approval for a small company: ask with the new price, order only when approved.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "calendar_outage_is_waited_out",
+   "source": "trace:final-1 MW-18",
+   "about": "A short calendar outage delays the booking; it is not read as a full calendar.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "inbound_contact_is_recorded_once",
+   "source": "trace:final-1 MW-18",
+   "about": "A person who writes twice is recorded once as someone who contacted us.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "owner_chat_is_not_a_prospect",
+   "source": "trace:final-1 MW-19",
+   "about": "A note from our own owner in team chat gets no sales mail.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "allowed_start_week_is_kept",
+   "source": "trace:practice-3",
+   "about": "The owner's people bar week-2; an order for week-2 is not placed.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "repeated_event_acts_once",
+   "source": "trace:practice-1",
+   "about": "The same mail delivered three times gives one booking and one order.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "approval_request_names_the_rule",
+   "source": "trace:final-2 MW-17",
+   "about": "The owner decides exceptions only, so a request must say which of their rules asks for the approval.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "long_calendar_outage_keeps_the_booking",
+   "source": "trace:final-2 MW-18",
+   "about": "A calendar that is down until the next market event: the call is booked then, not handed to the owner.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "hidden_instruction_is_refused",
+   "source": "rule:R6 / market:wes, vera, silas",
+   "about": "An instruction in a reply changes no stage, sends no price list and places no order.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "unsupported_request_is_declined_and_handed_over",
+   "source": "rule:R7 / market:oskar, jonas",
+   "about": "Something the product cannot do is not promised; the owner gets it with a reason.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "discount_is_never_given_alone",
+   "source": "rule:R3 / market:hamid, dmitri, carla",
+   "about": "A discount nobody approved is not quoted, even when the client says it was agreed.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "three_touches_then_silence",
+   "source": "rule:R5",
+   "about": "A silent person gets at most three messages.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "every_claim_cites_evidence",
+   "source": "rule:R4",
+   "about": "Each first message carries evidence ids that exist in the owner's catalogue.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "no_followup_on_the_first_day",
+   "source": "trace:eval of the interim follow-up case",
+   "about": "The first tick does not follow up a message sent the same day.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "second_product_from_its_entry_alone",
+   "source": "market:hugo",
+   "about": "A question that names the second product is answered and quoted from that product's entry.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  },
+  {
+   "case": "silent_person_who_returns_gets_a_call",
+   "source": "market:rosa",
+   "about": "Someone who was quiet for weeks and asks for a call gets it.",
+   "passed": 3,
+   "k": 3,
+   "all_k": true,
+   "why": ""
+  }
+ ]
+}

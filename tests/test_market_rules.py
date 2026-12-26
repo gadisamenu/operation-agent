@@ -376,6 +376,14 @@ def test_final2_an_outage_of_days_goes_to_the_owner():
     assert [a["stage"] for a in of(c, "crm_upsert_lead") if a["lead_id"] == "p1"][-1:] == ["handed_to_owner"], c
 
 
+def test_the_earliest_slot_still_ahead_is_booked():
+    e = Talk().s.engine
+    start = e.store.now_ms()
+    e.store.set("session:start_ms", start - 21 * 86_400_000)
+    assert e.first_open(["d12-1500", "d24-1600", "d22-1000", "d3-1000"]) == "d22-1000"
+    assert e.first_open(["t-mon-0900", "t-wed-1400"]) == "t-mon-0900" and e.first_open(["d3-1000"]) == "d3-1000"
+
+
 def test_reading_words():
     for yes in ("Yes, let's start the pilot in week-2.", "Please book a call, and we will order the Product A pilot for week-2."):
         assert wants_pilot(yes), yes
