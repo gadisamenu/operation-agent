@@ -77,6 +77,13 @@
    "score": 56,
    "run_id": "01a2afec-b130-762f-9462-fd105c3ea2ca",
    "note": "connection to Sim Hours lost from about 01:24 to 02:21 UTC; the agent received and answered 4 market events, the later ones never reached it; 5 of 22 end states right"
+  },
+  {
+   "name": "Graded 4",
+   "commit": "a0e51e1",
+   "score": 80,
+   "run_id": "01a2b0f8-9cb6-7691-b48a-ad56c43d85dd",
+   "note": "18 of 22 end states right; three events not answered in time on a weak internet connection; the owner refused the approval again (FAILURES.md); the calendar outage was handled"
   }
  ],
  "commits": "The last commit before each run started (UTC start time from Sim Hours against git commit times). The hashes are those after the history rewrite of 26 December, see CLAIMS.md."

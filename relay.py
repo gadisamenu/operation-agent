@@ -16,6 +16,7 @@ from opagent.frontdoor import FrontDoor
 from opagent.mcp_client import McpClient, McpError
 
 LOG = config.STATE_DIR / "relay.log"
+POLL_S = 10  # a poll that dies on a weak line is noticed after 16 s, not 30; an event has 120 s in all
 
 
 def log(*parts):
@@ -67,7 +68,10 @@ def main():
             res = {"error": {"code": "internal", "message": str(e)[:200]}}
         with lock:
             answered[mid] = res
-        for attempt in range(5):
+        # a weak connection may need many tries: keep on until the item's own deadline (at least 30 s)
+        end = max(time.time() + 30, (it.get("deadline_ms") or 0) / 1000)
+        attempt = 0
+        while time.time() < end:
             try:
                 replier.call("endpoint_reply", {"message_id": mid, **res})
                 log("replied", mid, it.get("tool") or it.get("kind"), res)
@@ -75,14 +79,15 @@ def main():
                 return
             except McpError as e:
                 log("reply error", mid, str(e))
-                time.sleep(0.5 * (1 + attempt))
+                attempt += 1
+                time.sleep(min(3, 0.5 * attempt))
 
     def poll(n):
-        client = McpClient(url, key, timeout_s=30, name=f"operator-agent-poller-{n}")
+        client = McpClient(url, key, timeout_s=POLL_S + 6, name=f"operator-agent-poller-{n}")
         fails = 0
         while True:
             try:
-                got = client.call("endpoint_inbox_next", {"wait_s": 20}, timeout_s=30)
+                got = client.call("endpoint_inbox_next", {"wait_s": POLL_S})
                 fails = 0
                 it = (got or {}).get("item", got) if isinstance(got, dict) else None
                 if not it or not it.get("message_id"):
@@ -98,7 +103,7 @@ def main():
             except Exception as e:
                 fails += 1
                 log("poll error", n, str(e)[:200])
-                time.sleep(min(30, 2 * 2 ** min(fails - 1, 4)))
+                time.sleep(min(4, fails))
 
     def keep_warm():
         """A cold reply (new connection plus MCP handshake) takes about 5 s, the whole limit of a health check."""

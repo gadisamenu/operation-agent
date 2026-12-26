@@ -204,6 +204,14 @@ def test_practice_market_end_to_end():
     srv.shutdown()
 
 
+def test_the_order_id_says_who_it_is_for():
+    from opagent.agents.pilot import order_id_for
+    a = order_id_for("x_founder", "product-a", "x9", "Birch & Lane Ltd.")
+    assert a.startswith("pilot-x9-birch-lane-ltd-") and a == order_id_for("x_founder", "product-a", "x9", "Birch & Lane Ltd.")
+    assert a != order_id_for("x_founder", "product-b", "x9", "Birch & Lane Ltd.")
+    assert len(order_id_for("p", "q", "x", "long name " * 50)) < 100
+
+
 if __name__ == "__main__":
     names = [n for n in list(globals()) if n.startswith("test_")]
     if len(sys.argv) > 1:

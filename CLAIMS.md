@@ -27,7 +27,7 @@ Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md and R
 5. **Practice run 1 on Sim Hours includes calls I made by hand** to read the market's tools.
 
 6. **The history was rewritten once, on 26 December, before it was published.** Tests and eval cases had quoted text from the Sim Hours markets. That text was replaced with invented text in every commit, so commit hashes changed and all evals were run again. Outside tests and evals only comments changed.
-7. **No graded attempt has handled the owner's rule change correctly.** Scores were 78, 83 and 56. The misses of attempts 1 and 2 are fixed in our evals. Attempt 3 could not confirm the last fix: the connection to Sim Hours was lost for about 57 minutes after four market events, and the rule change never reached the agent.
+7. **No graded attempt has handled the owner's rule change correctly.** Scores were 78, 83, 56 and 80. In attempts 2 and 4 our agent asked for the written approval the new rule needs, and the owner refused. Attempt 4 named the rule and was still refused, so our eval for this case passes while the real owner says no. In attempt 3 the connection was lost before the event. A readable order id is our latest change; we do not know that it helps.
 
 **The system**
 
@@ -37,7 +37,7 @@ Each claim names the file that backs it. RESULTS.md, AUTONOMY.md, OFFER.md and R
 11. **After approval of a small company's order, the quote and the order go out together.** The client does not confirm the price in between.
 12. **The owner's decisions are stored but do not teach the system anything.** Only the forecast changes later work, and it changes one thing: the angle of follow-ups.
 13. **Exactly once depends on the receiver.** After a crash we send again with the same key. A mail service that ignores the key would deliver twice.
-14. **A slow connection hurts a live session.** An event must be answered inside its limit. In graded attempt 2 two questions to the owner's people timed out and were asked again later.
+14. **A slow connection hurts a live session.** An event must be answered inside its limit. In graded attempt 2 two questions to the owner's people timed out and were asked again later. Attempt 3 lost the connection for about 57 minutes, and attempt 4 missed three events on a line that was losing packets.
 15. **Forgetting is not erasure.** A forgotten entry is no longer read but stays in the file.
 16. **The CRM's discount step has never run against the real market**, only in our tests.
 17. **Orders do not reach a running delivery harness.** They carry the fields of Factory contract v1 and go to a simulated channel.

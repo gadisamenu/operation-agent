@@ -36,7 +36,11 @@ Graded attempt 2 was played by `8c187fd` and scored 83. `efb0e15` holds the fixe
 | The owner refused an approval that their own new rule asks for, because our request did not say which rule | `approval_request_names_the_rule` | 0/3 | 3/3 | The request opens with the rule in the owner's words, and the company's size |
 | The calendar was down for longer than our retries, and the booking was given up | `long_calendar_outage_keeps_the_booking` | 0/3 | 3/3 | The booking stays open across later events, and goes to the owner after three market days |
 
-The first of these is the same market event we missed in attempt 1. The first fix got the price and the timing right, and the request was still not good enough. Whether the owner now approves is still not known: in graded attempt 3 (`a0e51e1`, 56) the connection to Sim Hours was lost after four market events, so this event never reached the agent.
+The first of these is the same market event we missed in attempt 1. The first fix got the price and the timing right, and the request was still not good enough. Graded attempts 3 and 4 were both played by `a0e51e1`, which holds these fixes:
+
+- **The calendar fix worked.** In attempt 4 (80) the call was booked once the calendar was back.
+- **The approval fix did not.** The request named the rule and the company's size, and the owner refused it with the same words as before. The eval above only checks that our request names the rule, so it passes while the real case fails. The subject of the request was a bare code. The order id now names the client, and we do not know yet whether that is the reason.
+- **The connection cost points in both.** Attempt 3 (56) lost Sim Hours after four market events. In attempt 4 three events were not answered in time. The relay now notices a dead poll after 16 s instead of 30 and sends an answer again until its deadline instead of five times. It cannot help when the line is down for the whole limit.
 
 ## Also fixed, with no repeated eval
 
