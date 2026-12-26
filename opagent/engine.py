@@ -262,6 +262,33 @@ class Engine:
             answers.append(f"{persona}: {prev}")
         return " | ".join(answers)[:900]
 
+    def ask_owner_start(self, task, oid, question):
+        """Put an exception to the owner in person, beside the questions to the staff. Returns a function that waits for
+        the answer. What the owner says goes into the approval request; it is never taken as the approval itself."""
+        owner, mkey = getattr(self.services, "owner_id", None), f"ask:exception:{oid}"
+        prev = self.memory.value("business", mkey)
+        if prev is not None or not owner or not hasattr(self.services, "ask"):
+            return lambda: prev or ""
+        box = {}
+
+        def run():
+            try:
+                box["said"] = str(self.services.ask(owner, question))
+            except Exception as e:
+                box["error"] = str(e)[:200]
+        th = threading.Thread(target=run, daemon=True)
+        th.start()
+
+        def answer():
+            th.join(45)
+            said = box.get("said", "")
+            if said:  # kept apart from the "rule:" entries: an answer about one company is not a rule for all
+                self.memory.remember("business", mkey, said[:800], source=f"ask_person {owner}")
+            trace.record(self.store, task.get("trigger"), "engine", "asked_owner_exception" if said else "ask_failed",
+                         (said or f"{owner}: {box.get('error', 'no answer in time')}")[:600], task_id=task.get("task_id"))
+            return said[:600]
+        return answer
+
     def default_product(self):
         ps = [p for p in self.registry.all("product") if p.get("status", "active") == "active"]
         ps.sort(key=lambda p: bool(p.get("test_data")))  # a real offer before invented test data
